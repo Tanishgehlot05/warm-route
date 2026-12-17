@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d1424">
+<title>Rain Basera · रैन बसेरा</title>
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <span class="mark" aria-hidden="true">⌂</span>
+    <div><strong>Rain Basera</strong> <span class="hi">रैन बसेरा</span>
+      <div class="sub">Get a group into a night shelter, and know it worked</div></div>
+  </div>
+  <nav class="roles" role="tablist">
+    <button role="tab" data-role="volunteer" aria-selected="true">Volunteer</button>
+    <button role="tab" data-role="operator">Shelter operator</button>
+    <button role="tab" data-role="coordinator">Coordinator</button>
+  </nav>
+</header>
+
+<div class="banner" id="banner">
+  <b>Demo mode.</b> Shelter data is real (DUSIB occupancy report). Tonight's spaces and operator replies are played by our team and marked <span class="tag demo">demo</span>.
+  <span id="replay"></span>
+</div>
+
+<main>
+<!-- VOLUNTEER -->
+<section id="volunteer" class="role">
+  <div id="v-form" class="card">
+    <h2>Who needs a shelter tonight?</h2>
+    <label class="field">Your name
+      <input id="v-name" maxlength="40" placeholder="e.g. Asha"></label>
+    <label class="field">Where are you?
+      <select id="v-landmark"></select></label>
+    <p class="hint">Or tap the map to set the exact spot.</p>
+    <div id="v-map" class="map small"></div>
+    <div class="people">
+      <div class="stepper" data-k="men"><span>Men</span><button type="button" data-d="-1">−</button><output>0</output><button type="button" data-d="1">+</button></div>
+      <div class="stepper" data-k="women"><span>Women</span><button type="button" data-d="-1">−</button><output>1</output><button type="button" data-d="1">+</button></div>
+      <div class="stepper" data-k="children"><span>Children</span><button type="button" data-d="-1">−</button><output>2</output><button type="button" data-d="1">+</button></div>
+    </div>
+    <label class="field">Anyone who needs special care?
+      <select id="v-special">
+        <option value="">No</option>
+        <option value="recovery">Unwell, needs a recovery shelter</option>
+        <option value="disabled">Person with a disability</option>
+        <option value="drug-recovery">Needs drug rehabilitation</option>
+      </select></label>
+    <button class="primary" id="v-find">Find shelters</button>
+  </div>
+
+  <div id="v-results" hidden>
+    <div class="card">
+      <h2>Shelters to try, in order</h2>
+      <p class="hint">Ranked by distance, who the shelter is for, its last report, and spaces declared tonight. Yesterday's count is evidence, not a bed.</p>
+      <ol id="v-cands" class="cands"></ol>
+      <details id="v-excl"><summary></summary><ul></ul></details>
+      <div class="row">
+        <button class="ghost" id="v-back">Change details</button>
+        <button class="primary" id="v-ask">Ask shelters to confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="v-status" hidden>
+    <div class="card status" id="v-state"></div>
+    <div class="card"><h3>What happened</h3><ol id="v-history" class="history"></ol>
+      <button class="ghost" id="v-new">Start a new request</button></div>
+  </div>
+</section>
+
+<!-- OPERATOR -->
+<section id="operator" class="role" hidden>
+  <div class="card">
+    <label class="field">Your shelter
+      <select id="o-shelter"></select></label>
+    <div id="o-info" class="hint"></div>
+    <div class="spaces">
+      <span>Spaces I can take tonight</span>
+      <button type="button" id="o-minus">−</button><output id="o-spaces">0</output><button type="button" id="o-plus">+</button>
+      <button class="primary small" id="o-save">Save</button>
+    </div>
+    <div id="o-tally" class="hint"></div>
+  </div>
+  <h2 class="section">Groups waiting for your answer</h2>
+  <div id="o-pending"></div>
+</section>
+
+<!-- COORDINATOR -->
+<section id="coordinator" class="role" hidden>
+  <div class="counts" id="c-counts"></div>
+  <div class="card demo-panel">
+    <h3>Demo controls</h3>
+    <div class="row wrap">
+      <button class="ghost" id="c-reset">Reset demo night</button>
+      <button class="ghost" id="c-race">Two volunteers, last spaces</button>
+      <button class="ghost" id="c-timeout">Request with a 20-second deadline</button>
+    </div>
+    <p class="hint" id="c-demo-out"></p>
+  </div>
+  <div class="card"><h3>Requests</h3><div id="c-requests"></div></div>
+  <div class="card"><h3>Shelters near the pilot area</h3>
+    <div id="c-map" class="map"></div>
+    <div id="c-shelters"></div></div>
+</section>
+</main>
+
+<footer>
+  Data: <a href="https://www.delhishelterboard.in/occupancy-report/" target="_blank" rel="noopener">DUSIB night shelter occupancy report</a> (public).
+  Rules decide every ranking and handoff; nothing here is a promise of a bed until an operator confirms.
+  Built on AWS: Lambda, API Gateway, DynamoDB, Step Functions, EventBridge, S3, SNS.
+</footer>
+
+<script src="vendor/leaflet/leaflet.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,5 @@
+boto3
+moto[dynamodb]>=5
+beautifulsoup4
+requests
+pytest
