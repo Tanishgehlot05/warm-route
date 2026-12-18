@@ -1,0 +1,182 @@
+{
+  "Comment": "Rain Basera handoff: hold space at the best shelter, wait for its operator, fall back on decline or timeout.",
+  "StartAt": "TryHold",
+  "States": {
+    "TryHold": {
+      "Type": "Task",
+      "Comment": "DynamoDB transaction: shelter spaces down and request held together, or neither.",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": {
+        "FunctionName": "${WorkflowFunctionArn}",
+        "Payload": {
+          "step": "try_hold",
+          "requestId.$": "$.requestId"
+        }
+      },
+      "ResultSelector": {
+        "r.$": "$.Payload"
+      },
+      "ResultPath": "$.hold",
+      "Next": "Held?",
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "Lambda.ServiceException",
+            "Lambda.AWSLambdaException",
+            "Lambda.SdkClientException",
+            "Lambda.TooManyRequestsException",
+            "States.TaskFailed"
+          ],
+          "IntervalSeconds": 1,
+          "MaxAttempts": 3,
+          "BackoffRate": 2
+        }
+      ]
+    },
+    "Held?": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.hold.r.held",
+          "BooleanEquals": true,
+          "Next": "AwaitOperator"
+        },
+        {
+          "Variable": "$.hold.r.exhausted",
+          "BooleanEquals": true,
+          "Next": "Escalate"
+        }
+      ],
+      "Default": "Stopped"
+    },
+    "AwaitOperator": {
+      "Type": "Task",
+      "Comment": "Pauses until the operator answers (task token) or the deadline passes.",
+      "Resource": "arn:aws:states:::lambda:invoke.waitForTaskToken",
+      "Parameters": {
+        "FunctionName": "${WorkflowFunctionArn}",
+        "Payload": {
+          "step": "register_offer",
+          "requestId.$": "$.requestId",
+          "shelterId.$": "$.hold.r.shelterId",
+          "timeoutSeconds.$": "$.timeoutSeconds",
+          "token.$": "$$.Task.Token"
+        }
+      },
+      "TimeoutSecondsPath": "$.timeoutSeconds",
+      "ResultPath": "$.reply",
+      "Catch": [
+        {
+          "ErrorEquals": [
+            "States.Timeout"
+          ],
+          "ResultPath": "$.timeout",
+          "Next": "ReleaseHold"
+        }
+      ],
+      "Next": "Reply?",
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "Lambda.ServiceException",
+            "Lambda.AWSLambdaException",
+            "Lambda.SdkClientException",
+            "Lambda.TooManyRequestsException"
+          ],
+          "IntervalSeconds": 1,
+          "MaxAttempts": 3,
+          "BackoffRate": 2
+        }
+      ]
+    },
+    "Reply?": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.reply.decision",
+          "StringEquals": "accept",
+          "Next": "Confirmed"
+        }
+      ],
+      "Default": "TryHold"
+    },
+    "ReleaseHold": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": {
+        "FunctionName": "${WorkflowFunctionArn}",
+        "Payload": {
+          "step": "release_on_timeout",
+          "requestId.$": "$.requestId",
+          "shelterId.$": "$.hold.r.shelterId"
+        }
+      },
+      "ResultSelector": {
+        "r.$": "$.Payload"
+      },
+      "ResultPath": "$.release",
+      "Next": "Released?",
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "Lambda.ServiceException",
+            "Lambda.AWSLambdaException",
+            "Lambda.SdkClientException",
+            "Lambda.TooManyRequestsException",
+            "States.TaskFailed"
+          ],
+          "IntervalSeconds": 1,
+          "MaxAttempts": 3,
+          "BackoffRate": 2
+        }
+      ]
+    },
+    "Released?": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.release.r.confirmed",
+          "BooleanEquals": true,
+          "Next": "Confirmed"
+        }
+      ],
+      "Default": "TryHold"
+    },
+    "Escalate": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": {
+        "FunctionName": "${WorkflowFunctionArn}",
+        "Payload": {
+          "step": "escalate",
+          "requestId.$": "$.requestId"
+        }
+      },
+      "ResultPath": null,
+      "Next": "HandedToCoordinator",
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "Lambda.ServiceException",
+            "Lambda.AWSLambdaException",
+            "Lambda.SdkClientException",
+            "Lambda.TooManyRequestsException",
+            "States.TaskFailed"
+          ],
+          "IntervalSeconds": 1,
+          "MaxAttempts": 3,
+          "BackoffRate": 2
+        }
+      ]
+    },
+    "Confirmed": {
+      "Type": "Succeed"
+    },
+    "HandedToCoordinator": {
+      "Type": "Succeed"
+    },
+    "Stopped": {
+      "Type": "Succeed"
+    }
+  }
+}
