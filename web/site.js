@@ -92,4 +92,11 @@
   window.addEventListener("hashchange", revealLinkedSection);
   revealLinkedSection();
   init();
+
+  // Close the sign-in menu on an outside click or Escape.
+  const menu = document.querySelector(".signin-menu");
+  if (menu) {
+    document.addEventListener("click", (e) => { if (menu.open && !menu.contains(e.target)) menu.open = false; });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && menu.open) { menu.open = false; menu.querySelector("summary").focus(); } });
+  }
 })();

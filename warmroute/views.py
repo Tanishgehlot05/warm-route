@@ -189,6 +189,12 @@ def list_for(tx, settings, user, scope: str) -> list:
     if scope == "mine":
         rows = tx.all("""SELECT * FROM requests WHERE created_by = ? OR transport_user_id = ?
                          ORDER BY (closed_at IS NOT NULL), created_at DESC LIMIT 50""", (user["id"], user["id"]))
+    elif scope == "trips":
+        rows = tx.all("""SELECT * FROM requests WHERE transport_user_id = ?
+                         ORDER BY (closed_at IS NOT NULL), created_at DESC LIMIT 50""", (user["id"],))
+    elif scope == "reports":
+        rows = tx.all("""SELECT * FROM requests WHERE created_by = ?
+                         ORDER BY (closed_at IS NOT NULL), created_at DESC LIMIT 50""", (user["id"],))
     elif scope == "offers":
         rows = tx.all("""SELECT r.* FROM requests r JOIN transport_offers o ON o.request_id = r.id
                          WHERE o.user_id = ? AND o.outcome = 'open' AND r.transport_state = 'REQUIRED' AND r.phase = 'OPEN'

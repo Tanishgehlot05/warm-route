@@ -213,12 +213,12 @@ def ensure_bootstrap(db, settings) -> str | None:
 
 # ---------------------------------------------------------------- operator access requests
 # Shelter staff can ask for an operator account themselves. Nothing is granted until a
-# coordinator approves: a pending request does not hold the shelter, cannot sign in and
+# administrator approves: a pending request does not hold the shelter, cannot sign in and
 # receives no rescue details. On approval the operator account is created, bound to the
 # shelter, with the password the applicant chose.
 
 APPLICATION_STATUS_TEXT = {
-    "pending": "Waiting for a coordinator",
+    "pending": "Waiting for an administrator",
     "approved": "Approved",
     "rejected": "Not approved",
     "withdrawn": "Withdrawn",
@@ -244,12 +244,12 @@ def apply_operator(tx, settings, body) -> dict:
     auth.check_password_strength(body.get("password"))
     if tx.one("SELECT 1 FROM users WHERE phone = ?", (phone,)):
         raise ApiError(409, "phone_taken",
-                       "This number already has a WarmRoute account. Sign in, or ask a coordinator to make it an operator.")
+                       "This number already has a WarmRoute account. Sign in, or ask a DUSIB administrator to make it an operator.")
     if tx.one("SELECT 1 FROM operator_applications WHERE phone = ? AND status = 'pending'", (phone,)):
-        raise ApiError(409, "already_applied", "A request from this number is already waiting for a coordinator.")
+        raise ApiError(409, "already_applied", "A request from this number is already waiting for an administrator.")
     if tx.one("SELECT 1 FROM users WHERE shelter_id = ?", (sid,)):
         raise ApiError(409, "shelter_has_operator",
-                       "This shelter already has an operator account. Ask a coordinator if it should be moved to you.")
+                       "This shelter already has an operator account. Ask a DUSIB administrator if it should be moved to you.")
     designation = (body.get("designation") or "").strip()[:60] or None
     note = (body.get("note") or "").strip()[:300] or None
     aid, now = util.new_id("oa"), util.iso()

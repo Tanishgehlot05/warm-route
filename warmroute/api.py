@@ -183,10 +183,10 @@ def login(app, ctx):
                 where = f"{sh['name'] if sh else 'your shelter'} (NS {a['shelter_id']})"
                 if a["status"] == "pending":
                     raise ApiError(403, "operator_pending",
-                                   f"Your request to operate {where} is waiting for a coordinator. "
+                                   f"Your request to operate {where} is waiting for a DUSIB administrator. "
                                    "You can sign in here as soon as it is approved.")
                 raise ApiError(403, "operator_rejected",
-                               f"A coordinator did not approve your request to operate {where}"
+                               f"An administrator did not approve your request to operate {where}"
                                + (f": {a['decision_note']}" if a["decision_note"] else ".")
                                + " Call DUSIB on 14461 if you think this is a mistake.")
         if u is None or not auth.verify_password(body.get("password") or "", u["password_hash"]):

@@ -16,7 +16,8 @@
     });
     el.classList.add("night-map");
     const tiles = (cfg && cfg.tiles) || { url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png", attribution: "&copy; OpenStreetMap contributors" };
-    L.tileLayer(tiles.url, { maxZoom: 19, attribution: tiles.attribution }).addTo(map);
+    // OpenStreetMap refuses tile requests without a Referer; send only this site's origin.
+    L.tileLayer(tiles.url, { maxZoom: 19, attribution: tiles.attribution, referrerPolicy: "strict-origin-when-cross-origin" }).addTo(map);
     map.attributionControl.setPrefix(false);
     return map;
   }
