@@ -94,6 +94,7 @@ def reset(app) -> None:
         tx.q("UPDATE users SET transport_opt_in = 0 WHERE phone = ?", (HELPER["phone"],))
     for pid in photo_ids:
         app.photos.delete_file(pid)
+    app.demo_epoch = getattr(app, "demo_epoch", 0) + 1  # every demo frame sees this and starts again
 
 
 def session(app, who: str) -> dict:
@@ -139,7 +140,7 @@ def state(app) -> dict:
         sh = tx.one("SELECT id, name FROM shelters WHERE id = ?", (sid,)) if sid else None
         night = tx.one("SELECT latest_night FROM source_status WHERE id = 'dusib'")
         ops = tx.one("SELECT COUNT(*) AS n FROM users WHERE role = 'operator' AND phone LIKE '900000%'")["n"]
-    return {"currentShelter": dict(sh) if sh else None, "pickup": PICKUP, "volunteerBase": VOLUNTEER_BASE,
+    return {"epoch": getattr(app, "demo_epoch", 0), "currentShelter": dict(sh) if sh else None, "pickup": PICKUP, "volunteerBase": VOLUNTEER_BASE,
             "replayNight": night["latest_night"] if night else None, "operators": ops,
             "accounts": {"helper": {"phone": HELPER["phone"], "password": HELPER["password"]},
                          "volunteer": {"phone": VOLUNTEER["phone"], "password": VOLUNTEER["password"]},

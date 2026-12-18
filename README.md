@@ -75,14 +75,14 @@ Copy `.env.example` to `.env`. The important settings:
 | Helper | anyone, self sign-up with a mobile number | report people who need shelter, follow their rescues, take the person to the shelter themselves or ask for a driver |
 | Volunteer | people with a vehicle who drive (same account type as a helper, with driving switched on) | everything a helper can do, plus get alerts for people within 3 km who need a ride, navigate to the pickup and drive them to the confirmed bed |
 | Shelter operator | one per shelter: shelter staff request access and an administrator approves, or an administrator invites them | see and answer requests for **their shelter only**, watch the driver approach, confirm handover |
-| Administrator | DUSIB staff (not offered on the public site; sign in at `/app#/login/admin`) | approve and invite operators, invite administrators, move or suspend accounts, fix shelter map locations, watch the data feed, act on escalated rescues, read the audit log |
+| Administrator | DUSIB staff (Sign in → DUSIB administrator) | approve and invite operators, invite administrators, move or suspend accounts, fix shelter map locations, watch the data feed, act on escalated rescues, read the audit log |
 
 1. Open the one-time setup link from the console and create the first administrator account.
 2. Shelter staff open **Sign in → Shelter operator → Request operator access**, pick their shelter and choose a password. An administrator sees the request under **Operators → Access requests** and approves or declines it; once approved, the operator signs in with that number and password. A pending request grants nothing and does not hold the shelter.
    Alternatively, in **Operators**, add an operator for a shelter yourself. Each gets a one-time link (valid 72 h) to set a password. An operator stays bound to that shelter until an administrator moves them; the database enforces one operator per shelter.
 3. In **Shelters**, set the map location of any shelter that lacks one (183 of the 369 shelters in the shipped list have coordinates, taken from DUSIB's own shelter pages). Only shelters with a location and an operator receive requests.
 
-The public site offers three sign-ins: **Helper**, **Volunteer** and **Shelter operator**. There are no built-in demo accounts or demo data unless you switch on demo mode.
+The public site offers four sign-ins: **Helper**, **Volunteer**, **Shelter operator** and **DUSIB administrator**. There are no built-in demo accounts or demo data unless you switch on demo mode.
 
 ## Demo mode
 

@@ -26,14 +26,11 @@
     }
     return realFetch(input, init);
   };
-  if (window.EventSource) {
-    const RealES = window.EventSource;
-    window.EventSource = function (url, cfg) {
-      if (D.token && url.startsWith("/api/")) url += (url.includes("?") ? "&" : "?") + "session=" + encodeURIComponent(D.token);
-      return new RealES(url, cfg);
-    };
-    window.EventSource.prototype = RealES.prototype;
-  }
+  // No live stream in demo frames: a browser allows only 6 open connections to one site, and
+  // three frames (plus any extra tabs) each holding a stream would stall every other request.
+  // The app polls every 2 seconds instead (see startPolling in app.js).
+  try { window.EventSource = undefined; } catch (e) { /* keep it */ }
+  D.restart = () => { location.href = "/app?demo=" + D.who + "&r=" + Date.now() + "#/"; };
 
   async function post(path, body) {
     const r = await realFetch(path, { method: "POST", headers: { "Content-Type": "application/json", "X-Requested-With": "WarmRoute" },
@@ -126,7 +123,9 @@
       if (!dest || dest.lat == null) { note.textContent = "No destination yet."; btn.disabled = false; return; }
       path = [[pos.lat, pos.lng], [dest.lat, dest.lng]];
     }
-    animate(resample(path, 50), 700, () => {
+    const pts = resample(path, 50);
+    // About 10 seconds a leg, however long the route, so the demo keeps moving.
+    animate(pts, Math.max(150, Math.min(600, Math.round(10000 / pts.length))), () => {
       note.textContent = to === "pickup" ? "At the pickup. Press “Start the trip”, then simulate the drive again." : "At the shelter. Press “We have arrived”.";
       btn.disabled = false;
     });
@@ -162,6 +161,7 @@
     D.token = out.token;
     if (D.who === "helper") { pos.lat = D.state.pickup.lat; pos.lng = D.state.pickup.lng; }
     else { pos.lat = D.state.volunteerBase.lat; pos.lng = D.state.volunteerBase.lng; }
+    D.epoch = D.state.epoch;
     if (D.who === "operator") {
       const cur = D.state.currentShelter;
       D.shelterId = cur ? cur.id : null;
@@ -170,15 +170,17 @@
         const me = await realFetch("/api/me", { headers: { "X-WarmRoute-Session": D.token } });
         if (me.ok) { const m = await me.json(); if (m.shelter) { D.shelterId = m.shelter.id; D.shelterName = m.shelter.name; } }
       }
-      // Follow the request: when it is passed to another shelter, become that shelter's operator.
-      setInterval(async () => {
-        try {
-          const st = await getState();
-          const id = st.currentShelter && st.currentShelter.id;
-          if (id && id !== D.shelterId) location.reload();
-        } catch (e) { /* try again next tick */ }
-      }, 2500);
     }
+    // Every frame: start again from the home page after "Reset demo" (from any tab). The operator
+    // frame also follows the request: when it is passed to another shelter, it becomes that shelter's operator.
+    setInterval(async () => {
+      try {
+        const st = await getState();
+        if (st.epoch !== D.epoch) { D.restart(); return; }
+        const id = st.currentShelter && st.currentShelter.id;
+        if (D.who === "operator" && id && id !== D.shelterId) location.reload();
+      } catch (e) { /* try again next tick */ }
+    }, 1500);
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", ribbon);
     else ribbon();
   })().catch(() => {

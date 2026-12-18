@@ -193,7 +193,7 @@ def osrm_text(m: dict, name: str, exit_no=None) -> tuple[str, str]:
 class OsmDirections:
     name = "openstreetmap"
 
-    def __init__(self, base_url="https://routing.openstreetmap.de", timeout=10):
+    def __init__(self, base_url="https://routing.openstreetmap.de", timeout=6):
         self.base, self.timeout = base_url.rstrip("/"), timeout
 
     def get(self, origin, dest, mode):

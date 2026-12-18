@@ -72,7 +72,8 @@
 .route-steps h3 { font-size: var(--step-1); font-stretch: 82%; }
 .route-steps p { color: #b8c3cf; font-size: 0.98rem; }
 
-.role-cols, .data-cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2rem; margin-top: 1.5rem; }
+.role-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: 2rem; margin-top: 1.5rem; }
+.data-cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2rem; margin-top: 1.5rem; }
 .data-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .role-cols h3 { font-size: var(--step-1); color: var(--fog); font-stretch: 82%; }
 .role-cols p, .data-cols p { color: #b8c3cf; }
