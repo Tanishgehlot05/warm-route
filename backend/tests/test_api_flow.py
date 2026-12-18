@@ -13,15 +13,19 @@ from handlers import app  # noqa: E402
 from rainbasera.local_orchestrator import LocalOrchestrator  # noqa: E402
 from rainbasera.schema import create_table  # noqa: E402
 from rainbasera.store import Store  # noqa: E402
+from rainbasera.memory_store import MemoryStore  # noqa: E402
 from test_handoff import SHELTERS  # noqa: E402
 
 
-@pytest.fixture
-def api():
+@pytest.fixture(params=["dynamodb", "memory"])
+def api(request):
     with mock_aws():
-        ddb = boto3.resource("dynamodb", region_name="ap-south-1")
-        create_table(ddb, "T")
-        s = Store("T", ddb)
+        if request.param == "dynamodb":
+            ddb = boto3.resource("dynamodb", region_name="ap-south-1")
+            create_table(ddb, "T")
+            s = Store("T", ddb)
+        else:
+            s = MemoryStore()
         for sh in SHELTERS:
             s.put_shelter(dict(sh))
         s.set_open_spaces("T2", 3, "op")

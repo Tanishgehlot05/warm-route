@@ -2,16 +2,16 @@
 
     Windows:      double-click start.bat
     Mac / Linux:  ./start.sh
-    By hand:      pip install -r local/requirements.txt && python local/devserver.py
+    By hand:      python local/devserver.py
 
 Then open http://localhost:8080. Phones on the same Wi-Fi can use the
 "On your phone" address it prints.
 
-DynamoDB runs in-process (moto, same transactions and conditions as AWS),
-and the handoff steps run in a thread that mirrors the Step Functions
+Only Python 3.10+ is needed: no packages to install. Data lives in memory
+(rainbasera/memory_store.py, same rules as the DynamoDB store; the tests check
+both), and the handoff steps run in a thread that mirrors the Step Functions
 state machine. Deploy to AWS with `sam build && sam deploy` (see README).
 """
-import json
 import os
 import sys
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -19,29 +19,11 @@ from urllib.parse import urlparse
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.join(ROOT, "backend"))
-os.environ.setdefault("AWS_DEFAULT_REGION", "ap-south-1")
-os.environ.setdefault("AWS_ACCESS_KEY_ID", "local")
-os.environ.setdefault("AWS_SECRET_ACCESS_KEY", "local")
 os.environ.setdefault("REPLAY_DATE", "2026-12-17")
 
-from moto import mock_aws  # noqa: E402
-import boto3  # noqa: E402
-import threading  # noqa: E402
-import botocore.client  # noqa: E402
-
-# moto keeps tables in plain Python dicts and is not safe for concurrent writes.
-# Real DynamoDB is. Serialising calls here keeps the same semantics: a transaction
-# whose condition fails is still cancelled, so the two-volunteer race behaves as on AWS.
-_moto_lock = threading.RLock()
-_orig_call = botocore.client.BaseClient._make_api_call
-
-
-def _locked_call(self, *a, **kw):
-    with _moto_lock:
-        return _orig_call(self, *a, **kw)
-
-
-botocore.client.BaseClient._make_api_call = _locked_call
+from handlers import app  # noqa: E402
+from rainbasera.local_orchestrator import LocalOrchestrator  # noqa: E402
+from rainbasera.memory_store import MemoryStore  # noqa: E402
 
 WEB = os.path.join(ROOT, "backend", "web")
 
@@ -59,7 +41,6 @@ class Handler(SimpleHTTPRequestHandler):
         super().end_headers()
 
     def _api(self, method):
-        from handlers import app
         n = int(self.headers.get("content-length") or 0)
         body = self.rfile.read(n).decode() if n else None
         status, out = app.http(method, urlparse(self.path).path, body)
@@ -105,34 +86,26 @@ def main():
         server = ThreadingHTTPServer(("0.0.0.0", port), Handler)
     except OSError:
         sys.exit(f"Port {port} is busy. Close the other program or run with --port 8090")
-    with mock_aws():
-        from handlers import app
-        from rainbasera.local_orchestrator import LocalOrchestrator
-        from rainbasera.schema import create_table
-        from rainbasera.store import Store
-
-        ddb = boto3.resource("dynamodb")
-        create_table(ddb, "RainBasera")
-        store = Store("RainBasera", ddb)
-        app.deps.store = store
-        app.deps.orchestrator = LocalOrchestrator(store)
-        r = app.demo_reset()
-        ip = lan_ip()
-        print()
-        print("  Rain Basera is running")
-        print(f"  Shelters loaded: {r['loadedShelters']} (DUSIB report, replaying {os.environ['REPLAY_DATE']})")
-        print(f"  On this computer:  http://localhost:{port}")
-        if ip:
-            print(f"  On your phone:     http://{ip}:{port}   (same Wi-Fi)")
-        print("  Stop with Ctrl+C. Everything resets when you restart.")
-        print()
-        if a.open:
-            import webbrowser
-            webbrowser.open(f"http://localhost:{port}")
-        try:
-            server.serve_forever()
-        except KeyboardInterrupt:
-            print("Stopped.")
+    store = MemoryStore()
+    app.deps.store = store
+    app.deps.orchestrator = LocalOrchestrator(store)
+    r = app.demo_reset()
+    ip = lan_ip()
+    print()
+    print("  Rain Basera is running")
+    print(f"  Shelters loaded: {r['loadedShelters']} (DUSIB report, replaying {os.environ['REPLAY_DATE']})")
+    print(f"  On this computer:  http://localhost:{port}")
+    if ip:
+        print(f"  On your phone:     http://{ip}:{port}   (same Wi-Fi)")
+    print("  Stop with Ctrl+C. Everything resets when you restart.")
+    print()
+    if a.open:
+        import webbrowser
+        webbrowser.open(f"http://localhost:{port}")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("Stopped.")
 
 
 if __name__ == "__main__":

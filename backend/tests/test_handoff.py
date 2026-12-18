@@ -11,6 +11,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from rainbasera import store as st  # noqa: E402
 from rainbasera.ranking import Party, shortlist  # noqa: E402
 from rainbasera.schema import create_table  # noqa: E402
+from rainbasera.memory_store import MemoryStore  # noqa: E402
 
 os.environ.setdefault("AWS_DEFAULT_REGION", "ap-south-1")
 
@@ -28,12 +29,15 @@ SHELTERS = [
 HERE = (28.6405, 77.2405)
 
 
-@pytest.fixture
-def s():
+@pytest.fixture(params=["dynamodb", "memory"])
+def s(request):
     with mock_aws():
-        ddb = boto3.resource("dynamodb", region_name="ap-south-1")
-        create_table(ddb, "T")
-        store = st.Store("T", ddb)
+        if request.param == "dynamodb":
+            ddb = boto3.resource("dynamodb", region_name="ap-south-1")
+            create_table(ddb, "T")
+            store = st.Store("T", ddb)
+        else:
+            store = MemoryStore()
         for sh in SHELTERS:
             store.put_shelter(sh)
         store.put_report("T1", "2026-12-16", 66, 50, "raw/2026-12-16.html")

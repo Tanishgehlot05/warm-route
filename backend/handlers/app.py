@@ -10,7 +10,7 @@ import os
 import re
 from datetime import date
 
-from rainbasera import store as st
+from rainbasera import states as st
 from rainbasera.ranking import Party, shortlist
 
 DEFAULT_TIMEOUT = int(os.environ.get("OFFER_TIMEOUT_SECONDS", "90"))
@@ -32,7 +32,7 @@ DEMO_FILE = os.path.join(os.path.dirname(__file__), "..", "seed", "demo.json")
 
 
 class Deps:
-    store: st.Store = None
+    store = None               # rainbasera.store.Store (AWS) or memory_store.MemoryStore (local)
     orchestrator = None        # .start(request_id, timeout) ; .reply(token, decision)
     # Replay mode: the app behaves as on this date, so the demo always shows a real night.
     today = date.fromisoformat(os.environ["REPLAY_DATE"]) if os.environ.get("REPLAY_DATE") else None
@@ -147,7 +147,7 @@ def route(method: str, path: str, body: dict | None):
     raise HttpError(404, f"no route for {method} {path}")
 
 
-def load_seed(s: st.Store) -> int:
+def load_seed(s) -> int:
     """Load the bundled DUSIB snapshot (seed/shelters.json) into the table."""
     data = json.load(open(SEED_FILE, encoding="utf-8"))
     for sh in data["shelters"]:

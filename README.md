@@ -21,14 +21,14 @@ Source: [DUSIB Night Shelter Occupancy Report](https://www.delhishelterboard.in/
 
 ## Run it on your computer (no AWS account, no sign-up)
 
-You need **Python 3.10 or newer** ([download](https://www.python.org/downloads/); on Windows tick *Add python.exe to PATH*).
+You need only **Python 3.10 or newer**. There are no packages to install ([download](https://www.python.org/downloads/); on Windows tick *Add python.exe to PATH*).
 
 | Your computer | Do this |
 |---|---|
 | Windows | Double-click **`start.bat`** |
 | Mac / Linux | Open a terminal in this folder and run `./start.sh` |
 
-The first start sets things up (about a minute). Then the browser opens at **http://localhost:8080**, and the terminal prints an **"On your phone"** address. Open that on any phone on the same Wi-Fi to use a second screen. Stop it with `Ctrl+C`. Each start is a fresh demo night.
+The browser opens at **http://localhost:8080**, and the terminal prints an **"On your phone"** address. Open that on any phone on the same Wi-Fi to use a second screen. Stop it with `Ctrl+C`. Each start is a fresh demo night.
 
 **Try the demo in two minutes**
 
@@ -38,7 +38,7 @@ The first start sets things up (about a minute). Then the browser opens at **htt
 
 Port 8080 busy? Run `./start.sh --port 8090` (or `start.bat --port 8090`).
 
-**How it runs locally:** the same code as the AWS version. DynamoDB is emulated in memory with [moto](https://github.com/getmoto/moto), using the same transactions and conditions. The Step Functions handoff is mirrored by a small thread runner (`backend/rainbasera/local_orchestrator.py`), so no AWS account is needed.
+**How it runs locally:** the same ranking, API and web app as the AWS version. Instead of DynamoDB, data lives in memory (`backend/rainbasera/memory_store.py`). Every operation DynamoDB does as a transaction runs there under one lock, so the two-volunteer race behaves the same. The test suite runs every scenario against both stores. The Step Functions handoff is mirrored by a small thread runner (`backend/rainbasera/local_orchestrator.py`).
 
 ## What it does
 
@@ -135,10 +135,14 @@ python local/build_seed.py
 ## Tests
 
 ```bash
+pip install -r local/requirements-dev.txt
+```
+
+```bash
 cd backend && python -m pytest -q
 ```
 
-The tests cover the two-volunteer race, decline and fallback, timeout with a late "yes", escalation, and input checks.
+Every test runs against both the DynamoDB store (emulated with moto) and the in-memory store. The tests cover the two-volunteer race, decline and fallback, timeout with a late "yes", escalation, and input checks.
 
 ## Repository map
 
