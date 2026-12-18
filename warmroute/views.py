@@ -94,6 +94,7 @@ def actions(tx, user, r: dict, level: str, offer=None) -> dict:
     a["start"] = driver == user["id"] and r["phase"] == OPEN and r["shelter_state"] != EXHAUSTED
     a["arrive"] = driver == user["id"] and r["phase"] == IN_TRANSIT and r["shelter_state"] == ACCEPTED
     a["shareLocation"] = driver == user["id"] and active
+    a["directions"] = driver == user["id"] and r["phase"] in (OPEN, IN_TRANSIT)
     a["reroute"] = driver == user["id"] and active and bool(r.get("current_shelter_id"))
     a["cancel"] = (is_creator or user["role"] == "admin") and active
     a["retry"] = user["role"] == "admin" and r["shelter_state"] == EXHAUSTED and active

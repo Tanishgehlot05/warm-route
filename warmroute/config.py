@@ -53,6 +53,7 @@ class Settings:
     google_maps_api_key: str = ""
     routes_traffic: str = "TRAFFIC_UNAWARE"   # TRAFFIC_UNAWARE (cheapest) or TRAFFIC_AWARE
     routes_base_url: str = "https://routes.googleapis.com"
+    directions_osm_url: str = "https://routing.openstreetmap.de"  # free turn-by-turn without a Google key; "off" disables
 
     # Official occupancy source
     dusib_url: str = "https://www.delhishelterboard.in/occupancy-report/index-dt.php"
@@ -101,6 +102,7 @@ class Settings:
         s.google_maps_api_key = os.environ.get("GOOGLE_MAPS_API_KEY", "").strip()
         s.routes_traffic = os.environ.get("ROUTES_TRAFFIC", s.routes_traffic)
         s.routes_base_url = os.environ.get("ROUTES_BASE_URL", s.routes_base_url).rstrip("/")
+        s.directions_osm_url = os.environ.get("DIRECTIONS_OSM_URL", s.directions_osm_url).strip()
         s.dusib_url = os.environ.get("DUSIB_URL", s.dusib_url)
         s.dusib_enabled = _bool("DUSIB_ENABLED", s.dusib_enabled)
         s.dusib_refresh_minutes = _int("DUSIB_REFRESH_MINUTES", s.dusib_refresh_minutes)

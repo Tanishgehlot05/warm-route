@@ -13,7 +13,7 @@ class DemoMode(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory()
         s = Settings(data_dir=self.dir.name, pbkdf2_iterations=1000, dusib_enabled=True, background_jobs=False,
-                     demo_mode=True, operator_timeout_s=90)
+                     demo_mode=True, operator_timeout_s=90, directions_osm_url="off")
         self.app = App(s, router=FakeRouter())
 
     def tearDown(self):

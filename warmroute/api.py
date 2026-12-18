@@ -361,6 +361,59 @@ def get_request(app, ctx, rid):
     return 200, _request(app, ctx, rid)
 
 
+@route("GET", "/api/requests/{rid}/directions", "any")
+def directions(app, ctx, rid):
+    """Turn-by-turn directions for whoever is taking the person: to the pickup first, then to the shelter."""
+    mode = ctx.query.get("mode", ["car"])[0]
+    if mode not in ("bike", "car", "bus", "walk"):
+        raise ApiError(400, "bad_mode", "mode must be bike, car, bus or walk.")
+    with app.db.read() as tx:
+        row = tx.one("SELECT * FROM requests WHERE id = ?", (rid,))
+        if row is None:
+            raise ApiError(404, "not_found", "No such request.")
+        r = _req(row)
+        if app.service._driver(r) != ctx.user["id"]:
+            raise ApiError(403, "forbidden", "Only the person taking them to the shelter gets directions.")
+        sh = tx.one("SELECT id, name, lat, lng FROM shelters WHERE id = ?", (r["current_shelter_id"],)) \
+            if r.get("current_shelter_id") else None
+        me = tx.one("SELECT live_lat, live_lng, base_lat, base_lng FROM users WHERE id = ?", (ctx.user["id"],))
+    if r["phase"] not in ("OPEN", "IN_TRANSIT"):
+        raise ApiError(409, "trip_over", "This trip has ended.")
+    pickup = (r["pickup"]["lat"], r["pickup"]["lng"])
+    driver_is_helper = r["transport_state"] == "SELF"
+    to = ctx.query.get("to", [None])[0]
+    if to not in ("pickup", "shelter"):
+        to = "pickup" if (r["phase"] == "OPEN" and not driver_is_helper) else "shelter"
+    if to == "shelter":
+        if not sh or sh["lat"] is None:
+            raise ApiError(409, "no_destination", "No shelter with a map location has confirmed yet.")
+        dest, dest_name = (sh["lat"], sh["lng"]), sh["name"]
+    else:
+        dest, dest_name = pickup, "the pickup point"
+    origin = None
+    try:
+        lat, lng = float(ctx.query["lat"][0]), float(ctx.query["lng"][0])
+        if util.in_delhi_region(lat, lng):
+            origin = (lat, lng)
+    except (KeyError, ValueError, IndexError):
+        pass
+    if origin is None:
+        t = r.get("tracker") or {}
+        if r["phase"] == "IN_TRANSIT" and t.get("lat") is not None:
+            origin = (t["lat"], t["lng"])
+        elif to == "shelter":
+            origin = pickup
+        elif me["live_lat"] is not None:
+            origin = (me["live_lat"], me["live_lng"])
+        elif me["base_lat"] is not None:
+            origin = (me["base_lat"], me["base_lng"])
+        else:
+            origin = pickup
+    out = dict(app.directions.get(origin, dest, mode))
+    out.update({"to": to, "toName": dest_name, "from": list(origin)})
+    return 200, out
+
+
 @route("GET", "/api/requests/{rid}/photo", "any")
 def get_photo(app, ctx, rid):
     with app.db.read() as tx:

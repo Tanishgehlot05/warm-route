@@ -12,6 +12,7 @@ from .auth import LoginLimiter
 from .db import Database, dumps
 from .notify import broadcast
 from .photos import PhotoStore
+from .directions import make_directions
 from .routing import make_router
 from .workflow import Service
 
@@ -48,6 +49,7 @@ class App:
         self.db = Database(db_path or os.path.join(settings.data_dir, "warmroute.db"))
         self.photos = PhotoStore(os.path.join(settings.data_dir, "photos"), settings.photo_max_bytes)
         self.router = router or make_router(settings)
+        self.directions = make_directions(settings)
         self.service = Service(self.db, settings, self.router, self.photos)
         self.limiter = LoginLimiter()
         self.fetch = fetch or (demo.snapshot_fetch if settings.demo_mode else dusib.fetch_range)
