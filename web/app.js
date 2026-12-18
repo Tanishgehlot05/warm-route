@@ -1030,7 +1030,9 @@
             (r.transport.offers ? " " + esc(r.transport.offers.open) + " notified so far." : "") + (d ? " " + name + (d.confirmed ? " has confirmed a bed." : " is being asked meanwhile.") : "");
         case "TRANSPORT_ASSIGNED": return "Bed confirmed at " + name + ". " + esc(r.transport.driver ? r.transport.driver.name : "The driver") + " is driving.";
         case "SHELTER_ACCEPTED": return "Bed confirmed at " + name + ". Start the trip when you set off; your location is shared with the shelter until you arrive.";
-        case "IN_TRANSIT": return "On the way to " + name + ". The driver’s location is shared with the shelter.";
+        case "IN_TRANSIT": return d && !d.confirmed
+          ? "On the way to " + name + ", which has not confirmed a bed yet. If it declines, the next shelter is asked from the driver’s position."
+          : "On the way to " + name + ". The driver’s location is shared with the shelter.";
         case "REROUTING": return (lastNo ? esc(lastNo.name) + (lastNo.decision === "timeout" ? " did not answer" : " declined" + (lastNo.reasonText ? " (" + esc(lastNo.reasonText) + ")" : "")) + ". " : "") +
           (d ? "Now asking " + name + (r.phase === "IN_TRANSIT" ? ", measured from the driver’s current position." : ".") : "Finding the next shelter…");
         case "ARRIVED": return isOp ? "They are at your gate. Confirm once they are inside." : "Arrived at " + name + ". Waiting for the operator to confirm the handover.";
@@ -1176,7 +1178,8 @@
       const headHtml = (justSent ? '<div class="submitted" role="status"><strong>Request submitted</strong><span>' +
           (r.destination ? esc(r.destination.shelter.name) + " has been asked for a bed." : "WarmRoute is asking the nearest shelter now.") +
           " This page updates by itself; you will also get a notification at each step.</span></div>" : "") +
-        '<p class="status-line ' + esc((STATUS[r.status] || ["", ""])[1]) + '"><span class="dot" aria-hidden="true"></span>' + esc((STATUS[r.status] || [r.status])[0]) +
+        '<p class="status-line ' + esc((STATUS[r.status] || ["", ""])[1]) + '"><span class="dot" aria-hidden="true"></span>' +
+          esc(r.status === "IN_TRANSIT" && r.destination && !r.destination.confirmed ? "On the way, bed not confirmed yet" : (STATUS[r.status] || [r.status])[0]) +
           (r.tracker && ["OPEN", "IN_TRANSIT"].includes(r.phase) ? '<span class="seen">driver seen ' + esc(M.ago(r.tracker.at)) + "</span>" : "") + "</p>" +
         '<h1 class="rescue-title">' + esc(headline(r)) + "</h1>" +
         '<p class="explain">' + explain(r) + "</p>";
@@ -1207,7 +1210,7 @@
       if (r.status === "COMPLETED") return who + (many ? " are" : " is") + " safely inside";
       if (r.status === "CANCELLED") return "Rescue cancelled";
       if (r.phase === "ARRIVED") return who + (many ? " are" : " is") + " at the shelter gate";
-      if (r.phase === "IN_TRANSIT") return who + (many ? " are" : " is") + " on the way to a bed";
+      if (r.phase === "IN_TRANSIT") return who + (many ? " are" : " is") + " on the way to " + (r.destination && r.destination.confirmed ? "a bed" : "a shelter");
       if (r.access === "offer") return who + (many ? " need" : " needs") + " a ride";
       const driving = r.transport && r.transport.driver && S.me && r.transport.driver.id === S.me.id;
       if (driving && r.phase === "OPEN") return "Pick up " + (r.partyText || "them");
@@ -1221,7 +1224,8 @@
       const done = r.status === "COMPLETED";
       const inTransit = ["IN_TRANSIT", "ARRIVED"].includes(r.phase) || done;
       const arrived = r.phase === "ARRIVED" || r.status === "ARRIVED" || done;
-      const confirmed = !!(r.destination && r.destination.confirmed) || inTransit;
+      // Only an operator's yes confirms a bed. Setting off early does not; arriving is only allowed after a yes.
+      const confirmed = !!(r.destination && r.destination.confirmed) || arrived;
       const asked = (r.attempts || []).length > 0 || confirmed;
       const declined = (r.attempts || []).filter((a) => ["rejected", "timeout", "withdrawn"].includes(a.decision)).length;
       const self = r.transportState === "SELF";
@@ -1235,7 +1239,8 @@
         { name: self ? "Helper is taking them" : "Driver assigned", ok: driverOk, at: evAt("transport_assigned", "transport_self"),
           detail: driverOk ? (self ? "You or the helper" : esc(r.transport && r.transport.driver ? r.transport.driver.name + (r.transport.driver.vehicle ? " (" + r.transport.driver.vehicle + ")" : "") : "A volunteer"))
             : (r.transportState === "REQUIRED" ? "Asking volunteers nearby" : "Choose who takes them") },
-        { name: "On the way", ok: inTransit, at: evAt("trip_started"), detail: inTransit ? "To " + esc(dest) : "" },
+        { name: "On the way", ok: inTransit, at: evAt("trip_started"),
+          detail: inTransit ? "To " + esc(dest) + (confirmed ? "" : ", bed not confirmed yet") : "" },
         { name: "Arrived at the shelter", ok: arrived, at: evAt("arrived"), detail: "" },
         { name: "Safely inside", ok: done, at: evAt("completed"), detail: done ? "Handover confirmed" : "" },
       ];

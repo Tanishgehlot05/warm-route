@@ -17,7 +17,9 @@ class DemoMode(unittest.TestCase):
         self.app = App(s, router=FakeRouter())
 
     def tearDown(self):
-        self.app.close() if hasattr(self.app, "close") else None
+        # Close the database before deleting its folder: Windows will not delete a file that is still open.
+        self.app.stop()
+        self.app.db.close()
         self.dir.cleanup()
 
     def who(self, name):

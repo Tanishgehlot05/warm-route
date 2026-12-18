@@ -262,6 +262,7 @@ class HttpServer(unittest.TestCase):
         r, body = self.req("POST", "/api/requests", {"pickup": PICKUP, "party": {"men": 1}}, cookie=cookie)
         self.assertEqual(r.status, 201, body)
         t.join(5)
+        resp.close()
         conn.close()
         self.assertTrue(any(e.get("type") == "request" for e in got), got)
 

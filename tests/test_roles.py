@@ -331,6 +331,23 @@ class Volunteer(Base):
         self.refused(d, "POST", f"/api/requests/{rid}/decision", {"decision": "reject", "reason": "no_beds"}, status=403)
         self.refused(d, "POST", f"/api/requests/{rid}/transport", {"mode": "self"})
 
+    def test_driver_chosen_before_the_shelter_answers_is_not_a_confirmed_bed(self):
+        d = self.driver()
+        rid = self.new(transport="help")
+        d.ok("POST", f"/api/requests/{rid}/transport/claim")                    # a driver, but no bed yet
+        for c in (self.helper, d, self.op):
+            r = c.ok("GET", f"/api/requests/{rid}")
+            self.assertEqual(r["status"], "SHELTER_PENDING")
+            self.assertFalse(r["destination"]["confirmed"])
+        d.ok("POST", f"/api/requests/{rid}/start")                              # setting off early
+        r = self.helper.ok("GET", f"/api/requests/{rid}")
+        self.assertEqual((r["phase"], r["shelterState"]), ("IN_TRANSIT", "PENDING"))
+        self.assertFalse(r["destination"]["confirmed"])
+        self.assertFalse(r["allowed"]["arrive"] if "arrive" in r["allowed"] else False)
+        self.refused(d, "POST", f"/api/requests/{rid}/arrived", error="not_confirmed")
+        self.op.ok("POST", f"/api/requests/{rid}/decision", {"decision": "accept"})
+        self.assertTrue(self.helper.ok("GET", f"/api/requests/{rid}")["destination"]["confirmed"])
+
     def test_volunteer_can_also_report_someone(self):
         d = self.driver()
         rid = self.new(by=d, transport="self")
