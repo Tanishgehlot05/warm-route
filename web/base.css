@@ -1,0 +1,115 @@
+/* WarmRoute shared tokens. Winter in Delhi: smog-dark nights, fog, sodium streetlamps. */
+@font-face {
+  font-family: "Anek Latin";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 800;
+  font-stretch: 75% 125%;
+  src: url(/fonts/anek-latin-wdth.woff2) format("woff2-variations"), url(/fonts/anek-latin-wdth.woff2) format("woff2");
+}
+
+:root {
+  --night: #17212f;
+  --night-deep: #111a26;
+  --haze: #22314a;
+  --haze-2: #2c3d59;
+  --line: #34476a;
+  --fog: #d6dee6;
+  --mist: #8a9bb0;
+  --sodium: #f2a33a;
+  --sodium-dim: #b97a25;
+  --ember: #e0533d;
+  --thaw: #6cc3a0;
+  --frost: #9cc4e4;
+
+  --font: "Anek Latin", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+  --step--1: 0.875rem;
+  --step-0: 1.0625rem;
+  --step-1: 1.3125rem;
+  --step-2: 1.625rem;
+  --step-3: 2.0625rem;
+  --step-4: 2.5625rem;
+  --step-5: 3.25rem;
+
+  --r-sm: 6px;
+  --r-md: 10px;
+  --tap: 48px;
+  color-scheme: dark;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  font-family: var(--font);
+  font-size: var(--step-0);
+  font-weight: 420;
+  line-height: 1.5;
+  color: var(--fog);
+  background: var(--night);
+  font-variant-numeric: tabular-nums;
+}
+h1, h2, h3, h4 {
+  font-stretch: 78%;
+  font-weight: 700;
+  line-height: 1.08;
+  letter-spacing: 0.005em;
+  margin: 0 0 0.4em;
+  color: #eef2f6;
+}
+p { margin: 0 0 0.9em; }
+a { color: var(--sodium); text-underline-offset: 3px; }
+a:hover { color: #ffc069; }
+img { max-width: 100%; }
+small, .muted { color: var(--mist); }
+
+:focus-visible { outline: 3px solid var(--frost); outline-offset: 2px; border-radius: 3px; }
+
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 0.5em;
+  min-height: var(--tap); padding: 0.55em 1.15em;
+  border: 2px solid transparent; border-radius: var(--r-sm);
+  font: inherit; font-weight: 650; font-stretch: 92%; font-size: var(--step-0);
+  text-decoration: none; cursor: pointer; line-height: 1.15;
+  background: var(--haze-2); color: var(--fog);
+}
+.btn:hover { background: #36496a; color: #fff; }
+.btn-primary { background: var(--sodium); color: #1a1205; }
+.btn-primary:hover { background: #ffb851; color: #1a1205; }
+.btn-ghost { background: transparent; border-color: var(--line); }
+.btn-ghost:hover { border-color: var(--mist); background: transparent; }
+.btn-danger { background: transparent; border-color: var(--ember); color: #ff8b78; }
+.btn-danger:hover { background: rgba(224, 83, 61, 0.14); color: #ffa898; }
+.btn-ok { background: var(--thaw); color: #08241a; }
+.btn-ok:hover { background: #86d6b6; color: #08241a; }
+.btn[disabled] { opacity: 0.5; cursor: not-allowed; }
+.btn-block { width: 100%; }
+
+.visually-hidden {
+  position: absolute !important; width: 1px; height: 1px; overflow: hidden;
+  clip: rect(0 0 0 0); white-space: nowrap;
+}
+
+/* Leaflet at night: darken the street map, keep labels readable */
+.night-map .leaflet-tile-pane { filter: invert(1) hue-rotate(195deg) brightness(0.92) contrast(0.88) saturate(0.35); }
+.leaflet-container { background: var(--night-deep); font-family: var(--font); }
+.leaflet-control-attribution { background: rgba(17, 26, 38, 0.8) !important; color: var(--mist) !important; font-size: 11px; }
+.leaflet-control-attribution a { color: var(--frost) !important; }
+.leaflet-popup-content-wrapper, .leaflet-popup-tip { background: var(--haze); color: var(--fog); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45); }
+.leaflet-popup-content { font-size: 0.95rem; line-height: 1.4; margin: 12px 14px; }
+.leaflet-container a.leaflet-popup-close-button { color: var(--mist); }
+.leaflet-bar a { background: var(--haze); color: var(--fog); border-bottom-color: var(--line); }
+.leaflet-bar a:hover { background: var(--haze-2); color: #fff; }
+
+.lamp {
+  width: 14px; height: 14px; border-radius: 50%;
+  background: radial-gradient(circle, #ffe3a8 0 22%, var(--sodium) 45%, rgba(242, 163, 58, 0) 72%);
+  box-shadow: 0 0 14px 5px rgba(242, 163, 58, 0.42);
+}
+.lamp.full { background: radial-gradient(circle, #ffd0c6 0 22%, var(--ember) 48%, rgba(224, 83, 61, 0) 72%); box-shadow: 0 0 10px 3px rgba(224, 83, 61, 0.35); }
+.lamp.unknown { background: radial-gradient(circle, #e8eef4 0 20%, #8796aa 46%, rgba(135, 150, 170, 0) 72%); box-shadow: 0 0 8px 2px rgba(160, 175, 195, 0.25); }
+.lamp.available { background: radial-gradient(circle, #fff1cf 0 24%, var(--sodium) 46%, rgba(242, 163, 58, 0) 74%); box-shadow: 0 0 18px 7px rgba(242, 163, 58, 0.5); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}

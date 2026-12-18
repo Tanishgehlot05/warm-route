@@ -1,9 +1,10 @@
 __pycache__/
 *.pyc
 .pytest_cache/
-.aws-sam/
-data/raw/
+data/
 .venv/
+.env
 .DS_Store
-.venv/
 *.zip
+node_modules/
+.aws-sam/
