@@ -176,6 +176,19 @@ def login(app, ctx):
     app.limiter.check(*keys)
     with app.db.tx() as tx:
         u = tx.one("SELECT * FROM users WHERE phone = ?", (phone,))
+        if u is None:
+            a = accounts.pending_application_for_login(tx, phone, body.get("password") or "")
+            if a is not None:
+                sh = tx.one("SELECT name FROM shelters WHERE id = ?", (a["shelter_id"],))
+                where = f"{sh['name'] if sh else 'your shelter'} (NS {a['shelter_id']})"
+                if a["status"] == "pending":
+                    raise ApiError(403, "operator_pending",
+                                   f"Your request to operate {where} is waiting for a coordinator. "
+                                   "You can sign in here as soon as it is approved.")
+                raise ApiError(403, "operator_rejected",
+                               f"A coordinator did not approve your request to operate {where}"
+                               + (f": {a['decision_note']}" if a["decision_note"] else ".")
+                               + " Call DUSIB on 14461 if you think this is a mistake.")
         if u is None or not auth.verify_password(body.get("password") or "", u["password_hash"]):
             app.limiter.fail(*keys)
             raise ApiError(401, "bad_credentials", "Wrong phone number or password.")
@@ -188,6 +201,16 @@ def login(app, ctx):
     ctx.set_cookies.append(_session_cookie(app, ctx.token))
     ctx.user = u
     return 200, _me(app, ctx)
+
+
+@route("POST", "/api/auth/operator-apply", None)
+def operator_apply(app, ctx):
+    body = ctx.json()
+    key = f"apply:{ctx.ip}"
+    app.limiter.check(key)
+    app.limiter.fail(key)  # every request counts: at most 8 per address in 15 minutes
+    with app.db.tx() as tx:
+        return 201, {"application": accounts.apply_operator(tx, app.s, body)}
 
 
 @route("POST", "/api/auth/logout", "any")
@@ -438,6 +461,34 @@ def admin_users(app, ctx):
 def admin_create_operator(app, ctx):
     with app.db.tx() as tx:
         return 201, accounts.create_operator(tx, app.s, ctx.user, ctx.json(), ctx.base_url)
+
+
+@route("GET", "/api/admin/operator-applications", "admin")
+def admin_applications(app, ctx):
+    status = ctx.query.get("status", ["pending"])[0]
+    with app.db.read() as tx:
+        names = {r["id"]: r["name"] for r in tx.all("SELECT id, name FROM shelters")}
+        taken = {r["shelter_id"] for r in tx.all("SELECT shelter_id FROM users WHERE shelter_id IS NOT NULL")}
+        rows = tx.all("SELECT * FROM operator_applications" + ("" if status == "all" else " WHERE status = ?")
+                      + " ORDER BY created_at DESC LIMIT 200", () if status == "all" else (status,))
+    out = []
+    for a in rows:
+        v = accounts.application_view(a, names.get(a["shelter_id"]))
+        v["shelterHasOperator"] = a["shelter_id"] in taken
+        out.append(v)
+    return 200, {"applications": out}
+
+
+@route("POST", "/api/admin/operator-applications/{aid}/approve", "admin")
+def admin_application_approve(app, ctx, aid):
+    with app.db.tx() as tx:
+        return 200, {"application": accounts.decide_application(tx, ctx.user, aid, True, ctx.json().get("note"))}
+
+
+@route("POST", "/api/admin/operator-applications/{aid}/reject", "admin")
+def admin_application_reject(app, ctx, aid):
+    with app.db.tx() as tx:
+        return 200, {"application": accounts.decide_application(tx, ctx.user, aid, False, ctx.json().get("note"))}
 
 
 @route("POST", "/api/admin/admins", "admin")

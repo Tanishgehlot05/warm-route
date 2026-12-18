@@ -275,3 +275,5 @@
 .field-document .doc h1 {font-stretch:94%;font-weight:670;letter-spacing:-.025em;}
 .field-document .doc h2 {font-stretch:94%;line-height:1.2;}
 .field-document .doc li {padding-left:.2rem;}
+
+.role-links {display:flex;flex-wrap:wrap;gap:.4rem 1.1rem;margin-top:.6rem;font-weight:600;}

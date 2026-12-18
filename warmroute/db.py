@@ -49,6 +49,22 @@ CREATE TABLE IF NOT EXISTS invites (
   created_by TEXT, created_at TEXT NOT NULL, expires_at TEXT NOT NULL, used_at TEXT
 );
 
+CREATE TABLE IF NOT EXISTS operator_applications (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  phone TEXT NOT NULL,
+  password_hash TEXT NOT NULL,
+  shelter_id TEXT NOT NULL REFERENCES shelters(id),
+  designation TEXT,
+  note TEXT,
+  status TEXT NOT NULL CHECK (status IN ('pending','approved','rejected','withdrawn')),
+  created_at TEXT NOT NULL,
+  decided_by TEXT, decided_at TEXT, decision_note TEXT,
+  user_id TEXT REFERENCES users(id)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS one_pending_application_per_phone
+  ON operator_applications(phone) WHERE status = 'pending';
+
 CREATE TABLE IF NOT EXISTS shelters (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,

@@ -293,3 +293,18 @@ body.service-app {
 .service-app .leaflet-control-attribution {background:#252e51 !important;color:#d4d9ef !important;}
 .service-app .leaflet-control-attribution a {color:#e6eaff !important;}
 .service-app .leaflet-bar a:hover {color:var(--wr-ink);}
+
+/* Who is signing in: volunteer, shelter operator or coordinator */
+.role-switch {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;margin:0 0 1.4rem;border:1px solid var(--wr-rule);border-radius:var(--r-sm);overflow:hidden;}
+.role-switch a {min-height:44px;display:flex;align-items:center;justify-content:center;text-align:center;line-height:1.2;padding:.45rem .5rem;color:var(--wr-muted);text-decoration:none;font-weight:600;background:var(--wr-surface);}
+.role-switch a + a {border-left:1px solid var(--wr-rule);}
+.role-switch a:hover {color:var(--wr-ink);}
+.auth .role-switch a[aria-current="page"] {background:var(--wr-action);color:#fff !important;}
+.role-switch a:focus-visible {outline:3px solid var(--wr-action);outline-offset:-3px;}
+
+/* Operator access requests (coordinator view) */
+.applications {margin-bottom:1.5rem;}
+.application {display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:.8rem 1.2rem;padding:.9rem 1rem;border:1px solid var(--wr-rule);border-left:4px solid var(--wr-action);border-radius:var(--r-sm);background:var(--wr-surface);list-style:none;}
+.application + .application {margin-top:.6rem;}
+.application p {margin:.35rem 0 0;}
+@media (max-width:420px) {.role-switch a {font-size:.9rem;}}

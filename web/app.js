@@ -171,7 +171,7 @@
     S.lastNote = Math.max(S.lastNote, n.id);
     drawNotes();
     if (!live) return;
-    const href = n.requestId ? "#/r/" + n.requestId : null;
+    const href = n.requestId ? "#/r/" + n.requestId : (n.kind === "operator_application" ? "#/admin/operators" : null);
     toast(n.title, n.body, { href });
     if (["operator_request", "transport_offer", "escalated"].includes(n.kind)) chime();
     if (document.hidden && window.Notification && Notification.permission === "granted") {
@@ -189,7 +189,7 @@
     b.hidden = unread === 0;
     b.textContent = unread > 99 ? "99+" : String(unread);
     $("#notes").innerHTML = S.notes.length ? S.notes.map((n) =>
-      '<li class="' + (n.readAt ? "" : "unread") + '"><a href="' + (n.requestId ? "#/r/" + esc(n.requestId) : "#/") + '"><strong>' +
+      '<li class="' + (n.readAt ? "" : "unread") + '"><a href="' + (n.requestId ? "#/r/" + esc(n.requestId) : (n.kind === "operator_application" ? "#/admin/operators" : "#/")) + '"><strong>' +
       esc(n.title) + "</strong>" + esc(n.body) + "<br><time>" + esc(M.fmtTime(n.createdAt)) + "</time></a></li>").join("")
       : '<li class="empty" style="padding:1rem">Nothing yet. Updates about your rescues appear here.</li>';
   }
@@ -349,7 +349,9 @@
 
   // ------------------------------------------------------------------ router
   const ROUTES = [
-    [/^#\/login$/, viewLogin, true],
+    [/^#\/login$/, () => viewLogin("volunteer"), true],
+    [/^#\/login\/(operator|coordinator)$/, viewLogin, true],
+    [/^#\/operator-access$/, viewOperatorApply, true],
     [/^#\/register$/, viewRegister, true],
     [/^#\/setup\/([\w-]+)$/, viewSetup, true],
     [/^#\/new$/, viewNew, false],
@@ -404,19 +406,84 @@
   }
 
   // ------------------------------------------------------------------ auth views
-  function viewLogin() {
+  const LOGIN_ROLES = {
+    volunteer: { tab: "Volunteer", title: "Volunteer sign in",
+      lead: "Report people who need shelter, follow your rescues and answer transport requests.",
+      foot: 'New here? <a href="#/register">Create a volunteer account</a>.' },
+    operator: { tab: "Shelter operator", title: "Shelter operator sign in",
+      lead: "Answer bed requests for your shelter, watch drivers arrive and confirm each handover.",
+      foot: 'No operator account yet? <a href="#/operator-access">Request operator access for your shelter</a>. A coordinator checks every request before you can sign in. If a coordinator sent you a set-up link, open that link instead.' },
+    coordinator: { tab: "Coordinator", title: "Coordinator sign in",
+      lead: "For DUSIB staff who manage operators, shelters and escalated rescues.",
+      foot: "Coordinator accounts are created by another coordinator. The first one is set up with the link printed when the server starts." },
+  };
+
+  function viewLogin(role) {
     if (S.me) { go("#/"); return; }
-    const v = setView('<div class="auth"><h1>Sign in</h1><form class="form" id="f">' +
+    const r = LOGIN_ROLES[role] || LOGIN_ROLES.volunteer;
+    const tabs = Object.keys(LOGIN_ROLES).map((k) =>
+      '<a href="' + (k === "volunteer" ? "#/login" : "#/login/" + k) + '"' + (k === role ? ' aria-current="page"' : "") + ">" + esc(LOGIN_ROLES[k].tab) + "</a>").join("");
+    const v = setView('<div class="auth"><nav class="role-switch" aria-label="Who is signing in">' + tabs + "</nav>" +
+      "<h1>" + esc(r.title) + '</h1><p class="lead">' + esc(r.lead) + '</p><form class="form" id="f">' +
       '<label class="field"><span>Mobile number</span><input type="tel" name="phone" autocomplete="tel" inputmode="tel" required></label>' +
       '<label class="field"><span>Password</span><input type="password" name="password" autocomplete="current-password" required></label>' +
       '<div id="err"></div><button class="btn btn-primary btn-block">Sign in</button></form>' +
-      '<p class="switch">New here? <a href="#/register">Create a volunteer account</a>. Shelter operators and coordinators sign in with the link an administrator sent them.</p></div>');
+      '<p class="switch">' + r.foot + "</p></div>");
     $("#f", v).onsubmit = async (ev) => {
       ev.preventDefault();
       const f = new FormData(ev.target);
       try {
         const me = await api("POST", "/api/auth/login", { phone: f.get("phone"), password: f.get("password") });
+        const want = role === "coordinator" ? "admin" : role;
+        if (me.role !== want) {
+          const name = { volunteer: "volunteer", operator: "shelter operator", admin: "coordinator" }[me.role];
+          toast("Signed in as a " + name, "This number belongs to a " + name + " account, so you are seeing that view.");
+        }
         signedIn(me);
+      } catch (e) {
+        const pending = e.code === "operator_pending" || e.code === "operator_rejected";
+        $("#err", v).innerHTML = '<div class="' + (pending ? "notice" : "error") + '">' + esc(e.message) + "</div>";
+      }
+    };
+  }
+
+  function viewOperatorApply() {
+    if (S.me) { go("#/"); return; }
+    const v = setView('<div class="auth">' +
+      "<h1>Request operator access</h1>" +
+      '<p class="lead">For staff of a DUSIB night shelter. Once a coordinator approves, you sign in with this number and password and answer bed requests for your shelter.</p>' +
+      '<form class="form" id="f">' +
+      '<label class="field"><span>Your shelter</span><input type="search" name="shelter" list="apply-sl" required autocomplete="off" placeholder="Type the shelter name, area or NS code"><datalist id="apply-sl"></datalist>' +
+      '<small class="hint" id="sl-hint">Loading the DUSIB shelter list…</small></label>' +
+      '<label class="field"><span>Your name</span><input type="text" name="name" autocomplete="name" required minlength="2" maxlength="80"></label>' +
+      '<label class="field"><span>Your role at the shelter (optional)</span><input type="text" name="designation" maxlength="60" placeholder="e.g. caretaker, shelter manager"></label>' +
+      '<label class="field"><span>Mobile number</span><input type="tel" name="phone" autocomplete="tel" inputmode="tel" required placeholder="10-digit number"></label>' +
+      '<label class="field"><span>Password</span><input type="password" name="password" autocomplete="new-password" required minlength="8"><small class="hint">At least 8 characters. You will use it to sign in after approval.</small></label>' +
+      '<label class="field"><span>Note for the coordinator (optional)</span><textarea name="note" rows="2" maxlength="300" placeholder="e.g. how the coordinator can confirm you work at this shelter"></textarea></label>' +
+      '<div id="err"></div><button class="btn btn-primary btn-block">Send request</button></form>' +
+      '<p class="switch">Only one operator account is allowed per shelter. Shelters that already have one are not listed. Already approved? <a href="#/login/operator">Sign in as a shelter operator</a>.</p></div>');
+    let list = [];
+    shelters(true).then((d) => {
+      list = d.shelters.filter((s) => !s.hasOperator);
+      $("#apply-sl", v).innerHTML = list.map((s) => '<option value="NS ' + esc(s.id) + " · " + esc(s.name) + '">').join("");
+      $("#sl-hint", v).textContent = list.length + " shelters without an operator.";
+    }).catch(() => { $("#sl-hint", v).textContent = "Could not load the shelter list. Type the NS code, for example NS 032."; });
+    const sidFrom = (txt) => { const m = /NS\s*(\w+)/i.exec(txt || "") || /^\s*(\d{3})\s*$/.exec(txt || ""); return m ? m[1] : null; };
+    $("#f", v).onsubmit = async (ev) => {
+      ev.preventDefault();
+      const f = new FormData(ev.target);
+      const sid = sidFrom(f.get("shelter"));
+      if (!sid) { $("#err", v).innerHTML = '<div class="error">Choose your shelter from the list.</div>'; return; }
+      try {
+        const out = await api("POST", "/api/auth/operator-apply", {
+          shelterId: sid, name: f.get("name"), designation: f.get("designation"),
+          phone: f.get("phone"), password: f.get("password"), note: f.get("note"),
+        });
+        const a = out.application;
+        $(".auth", v).innerHTML = "<h1>Request sent</h1>" +
+          '<div class="okbox"><p>' + esc(a.name) + ", your request to operate <strong>" + esc(a.shelterName) + " (NS " + esc(a.shelterId) + ")</strong> is with the coordinators.</p></div>" +
+          '<p class="lead">When it is approved, sign in as a shelter operator with the mobile number and password you just chose. Until then, signing in shows the status of your request.</p>' +
+          '<p><a class="btn btn-primary" href="#/login/operator">Go to operator sign in</a></p>';
       } catch (e) { $("#err", v).innerHTML = '<div class="error">' + esc(e.message) + "</div>"; }
     };
   }
@@ -1189,7 +1256,8 @@
   }
 
   function adminOperators() {
-    const v = setView('<h1 class="page-title">Shelter operators</h1><p class="lead">Each shelter has one operator account, bound to it until you move it. The operator sets a password from a one-time link you send them privately.</p>' +
+    const v = setView('<h1 class="page-title">Shelter operators</h1><p class="lead">Each shelter has one operator account, bound to it until you move it. Shelter staff can request access themselves, or you can add an operator and send them a one-time link.</p>' +
+      '<section class="applications"><h2 class="section-title">Access requests</h2><ul class="list" id="apps"><li class="empty">Loading…</li></ul></section>' +
       '<form class="form" id="op"><h2 class="section-title">Add an operator</h2>' +
       '<label class="field"><span>Shelter</span><input type="search" name="shelter" list="sl" required placeholder="Type the shelter name or NS code"><datalist id="sl"></datalist></label>' +
       '<label class="field"><span>Operator’s name</span><input type="text" name="name" required minlength="2"></label>' +
@@ -1218,6 +1286,34 @@
         '<tr><td colspan="4" class="empty">No operators yet. Add one for each shelter that will take requests.</td></tr>');
       $$("[data-do]", v).forEach((b) => b.onclick = () => opAction(b));
     };
+    const drawApps = async () => {
+      const out = await api("GET", "/api/admin/operator-applications?status=pending");
+      $("#apps", v).innerHTML = out.applications.length ? out.applications.map((a) =>
+        '<li class="application"><div><strong>' + esc(a.name) + "</strong>" + (a.designation ? ", " + esc(a.designation) : "") +
+        '<br><span class="hint">' + esc(a.phone) + " · asked " + esc(M.ago(a.createdAt)) + "</span>" +
+        "<p>Wants to operate <strong>" + esc(a.shelterName || "") + " (NS " + esc(a.shelterId) + ")</strong></p>" +
+        (a.note ? '<p class="hint">“' + esc(a.note) + '”</p>' : "") +
+        (a.shelterHasOperator ? '<p class="warn-text">This shelter already has an operator. Move or suspend that account before approving.</p>' : "") +
+        '</div><div class="actions-row"><button class="btn btn-primary" data-app="' + esc(a.id) + '" data-dec="approve"' + (a.shelterHasOperator ? " disabled" : "") + ">Approve</button>" +
+        '<button class="btn btn-ghost" data-app="' + esc(a.id) + '" data-dec="reject">Decline</button></div></li>').join("") :
+        '<li class="empty">No requests waiting. Shelter staff can ask for access from the operator sign-in page.</li>';
+      $$("[data-app]", v).forEach((b) => b.onclick = () => decideApp(b));
+    };
+    async function decideApp(b) {
+      const aid = b.dataset.app;
+      if (b.dataset.dec === "approve") {
+        const out = await act(b, () => api("POST", "/api/admin/operator-applications/" + aid + "/approve", {}));
+        if (out) { toast("Operator approved", out.application.name + " can now sign in as operator of NS " + out.application.shelterId + "."); drawApps(); draw(); shelters(true); }
+        return;
+      }
+      sheet('<h2>Decline this request?</h2><label class="field"><span>Reason (shown to the applicant when they try to sign in)</span><textarea name="note" rows="2" maxlength="300" placeholder="e.g. could not confirm you work at this shelter"></textarea></label>' +
+        '<div id="rerr"></div><div class="row2 actions"><button class="btn btn-ghost" value="cancel" formnovalidate>Back</button><button class="btn btn-danger" value="ok">Decline</button></div>',
+      async (fd, btn, form) => {
+        try { await api("POST", "/api/admin/operator-applications/" + aid + "/reject", { note: fd.get("note") }); drawApps(); return true; }
+        catch (e) { $("#rerr", form).innerHTML = '<div class="error">' + esc(e.message) + "</div>"; return false; }
+      });
+    }
+    drawApps().catch((e) => { $("#apps", v).innerHTML = '<li class="error">' + esc(e.message) + "</li>"; });
     async function opAction(b) {
       const uid = b.dataset.u;
       if (b.dataset.do === "link") {
@@ -1257,7 +1353,8 @@
       } catch (e) { $("#aderr", v).innerHTML = '<div class="error">' + esc(e.message) + "</div>"; }
     };
     draw().catch((e) => { $("#ops", v).innerHTML = '<tr><td class="error">' + esc(e.message) + "</td></tr>"; });
-    return { refresh: () => draw().catch(() => {}) };
+    const both = () => { draw().catch(() => {}); drawApps().catch(() => {}); };
+    return { refresh: both, onNotification: (n) => { if (n.kind === "operator_application") both(); } };
   }
 
   function adminShelters() {

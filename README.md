@@ -71,11 +71,12 @@ Copy `.env.example` to `.env`. The important settings:
 | Role | Who | Can |
 |---|---|---|
 | Volunteer | anyone, self sign-up with a mobile number | report people, follow their rescues, opt in as a driver, accept nearby transport requests |
-| Operator | one per shelter, invited by a coordinator | see and answer requests for **their shelter only**, watch the driver approach, confirm handover |
+| Operator | one per shelter: shelter staff request access and a coordinator approves, or a coordinator invites them | see and answer requests for **their shelter only**, watch the driver approach, confirm handover |
 | Coordinator (admin) | DUSIB staff | invite operators and coordinators, move or suspend accounts, fix shelter map locations, watch the data feed, act on escalated rescues, read the audit log |
 
 1. Open the one-time setup link from the console and create the coordinator account.
-2. In **Operators**, add an operator for each participating shelter. Each gets a one-time link (valid 72 h) to set a password. An operator stays bound to that shelter until a coordinator moves them; the database enforces one operator per shelter.
+2. Shelter staff open **Sign in → Shelter operator → Request operator access**, pick their shelter and choose a password. The coordinator sees the request under **Operators → Access requests** and approves or declines it; once approved, the operator signs in with that number and password. A pending request grants nothing and does not hold the shelter.
+   Alternatively, in **Operators**, add an operator for a shelter yourself. Each gets a one-time link (valid 72 h) to set a password. An operator stays bound to that shelter until a coordinator moves them; the database enforces one operator per shelter.
 3. In **Shelters**, set the map location of any shelter that lacks one (183 of the 369 shelters in the shipped list have coordinates, taken from DUSIB's own shelter pages). Only shelters with a location and an operator receive requests.
 
 There are no built-in demo accounts or demo data. Everything is created through the app.

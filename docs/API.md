@@ -18,7 +18,8 @@ Errors look like `{"error": "code", "message": "Human readable"}` with an HTTP s
 | Method | Path | Role | Body |
 |---|---|---|---|
 | POST | `/api/auth/register` | public | `name, phone, password, transportOptIn?, vehicle?` |
-| POST | `/api/auth/login` | public | `phone, password` |
+| POST | `/api/auth/login` | public | `phone, password`. A number with a waiting operator request gets `403 operator_pending` (or `operator_rejected` with the reason). |
+| POST | `/api/auth/operator-apply` | public | `shelterId, name, phone, password, designation?, note?`: ask to become a shelter's operator. Grants nothing until a coordinator approves. At most 8 per address in 15 minutes. |
 | POST | `/api/auth/logout` | any | |
 | GET / POST | `/api/setup/{token}` | public | invite info / `password` (plus `name, phone` for the first coordinator) |
 | GET / PATCH | `/api/me` | any | `name?, vehicle?, transportOptIn?, baseLocation?{lat,lng}` |
@@ -56,6 +57,9 @@ Errors look like `{"error": "code", "message": "Human readable"}` with an HTTP s
 | GET | `/api/admin/users?role=` | coordinator |
 | POST | `/api/admin/operators` | coordinator: `shelterId, name, phone` → invite link |
 | POST | `/api/admin/admins` | coordinator: `name, phone` → invite link |
+| GET | `/api/admin/operator-applications?status=pending\|approved\|rejected\|all` | coordinator: operator access requests |
+| POST | `/api/admin/operator-applications/{id}/approve` | coordinator: creates the operator account, bound to the shelter |
+| POST | `/api/admin/operator-applications/{id}/reject` | coordinator: `note?` (shown to the applicant at sign-in) |
 | POST | `/api/admin/users/{id}/reassign` | coordinator: `shelterId` |
 | POST | `/api/admin/users/{id}/status` | coordinator: `status: active \| suspended` |
 | POST | `/api/admin/users/{id}/invite` | coordinator: new one-time link |
