@@ -446,7 +446,7 @@
     operator: { tab: "Shelter operator", title: "Shelter operator sign in",
       lead: "Answer bed requests for your shelter, watch drivers arrive and confirm each handover.",
       foot: 'No operator account yet? <a href="#/operator-access">Request operator access for your shelter</a>. A DUSIB administrator checks every request before you can sign in. If an administrator sent you a set-up link, open that link instead.' },
-    admin: { tab: "Administrator", title: "Administrator sign in", hidden: true,
+    admin: { tab: "DUSIB admin", title: "DUSIB administrator sign in",
       lead: "For DUSIB staff who approve operators, manage shelters and act on escalated rescues.",
       foot: "Administrator accounts are created by another administrator. The first one is set up with the link printed when the server starts." },
   };

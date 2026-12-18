@@ -295,7 +295,7 @@ body.service-app {
 .service-app .leaflet-bar a:hover {color:var(--wr-ink);}
 
 /* Who is signing in: helper, volunteer or shelter operator */
-.role-switch {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;margin:0 0 1.4rem;border:1px solid var(--wr-rule);border-radius:var(--r-sm);overflow:hidden;}
+.role-switch {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;margin:0 0 1.4rem;border:1px solid var(--wr-rule);border-radius:var(--r-sm);overflow:hidden;}
 .role-switch a {min-height:44px;display:flex;align-items:center;justify-content:center;text-align:center;line-height:1.2;padding:.45rem .5rem;color:var(--wr-muted);text-decoration:none;font-weight:600;background:var(--wr-surface);}
 .role-switch a + a {border-left:1px solid var(--wr-rule);}
 .role-switch a:hover {color:var(--wr-ink);}
@@ -308,6 +308,7 @@ body.service-app {
 .application + .application {margin-top:.6rem;}
 .application p {margin:.35rem 0 0;}
 @media (max-width:420px) {.role-switch a {font-size:.9rem;}}
+@media (max-width:480px) {.role-switch {grid-template-columns:repeat(2,minmax(0,1fr));} .role-switch a:nth-child(3) {border-left:0;} .role-switch a:nth-child(n+3) {border-top:1px solid var(--wr-rule);}}
 
 /* Each profile has its own colour, so a shared phone or a screen recording shows at a glance who is acting.
    Helper: lamp amber. Volunteer: road green. Shelter operator: indigo. Administrator: plum. */
