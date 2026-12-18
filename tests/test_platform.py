@@ -134,6 +134,61 @@ class AccountsAndPermissions(unittest.TestCase):
         s = {x["id"]: x for x in Client(self.w.app).ok("GET", "/api/shelters")["shelters"]}["030"]
         self.assertEqual((s["lat"], s["lng"]), (28.6505, 77.2101))
 
+    def test_operator_requests_access_and_coordinator_approves(self):
+        anon = Client(self.w.app)
+        body = {"shelterId": "028", "name": "Meena Devi", "designation": "Caretaker", "phone": "9555500011",
+                "password": "shelter-pass-1", "note": "Day caretaker since 2023"}
+        app_ = anon.ok("POST", "/api/auth/operator-apply", body)["application"]
+        self.assertEqual((app_["status"], app_["shelterId"]), ("pending", "028"))
+        self.assertNotIn("passwordHash", app_)
+        # Nothing is granted yet: no session, and sign-in explains the wait.
+        self.assertEqual(anon.call("GET", "/api/me")[0], 401)
+        st, err = Client(self.w.app).call("POST", "/api/auth/login", {"phone": "9555500011", "password": "shelter-pass-1"})
+        self.assertEqual((st, err["error"]), (403, "operator_pending"))
+        st, err = Client(self.w.app).call("POST", "/api/auth/login", {"phone": "9555500011", "password": "wrong-pass"})
+        self.assertEqual((st, err["error"]), (401, "bad_credentials"))
+        # A pending request does not hold the shelter, and the same number cannot ask twice.
+        st, err = anon.call("POST", "/api/auth/operator-apply", {**body, "shelterId": "030"})
+        self.assertEqual((st, err["error"]), (409, "already_applied"))
+        # Only coordinators see and decide requests; they are told about new ones.
+        self.assertEqual(self.w.ops["032"].call("GET", "/api/admin/operator-applications")[0], 403)
+        notes = self.w.admin.ok("GET", "/api/notifications")["notifications"]
+        self.assertTrue(any(n["kind"] == "operator_application" for n in notes))
+        listed = self.w.admin.ok("GET", "/api/admin/operator-applications")["applications"]
+        self.assertEqual([a["id"] for a in listed], [app_["id"]])
+        self.w.admin.ok("POST", f"/api/admin/operator-applications/{app_['id']}/approve", {})
+        st, err = self.w.admin.call("POST", f"/api/admin/operator-applications/{app_['id']}/approve", {})
+        self.assertEqual((st, err["error"]), (409, "already_decided"))
+        op = Client(self.w.app)
+        me = op.ok("POST", "/api/auth/login", {"phone": "9555500011", "password": "shelter-pass-1"})
+        self.assertEqual((me["role"], me["shelterId"]), ("operator", "028"))
+        op.ok("GET", "/api/operator/shelter")
+        audit = [e["type"] for e in self.w.admin.ok("GET", "/api/admin/audit")["events"]]
+        self.assertIn("operator_applied", audit)
+        self.assertIn("operator_approved", audit)
+
+    def test_operator_access_rules(self):
+        anon = Client(self.w.app)
+        base = {"name": "Raju", "phone": "9555500022", "password": "shelter-pass-2"}
+        st, err = anon.call("POST", "/api/auth/operator-apply", {**base, "shelterId": "032"})
+        self.assertEqual((st, err["error"]), (409, "shelter_has_operator"))
+        st, err = anon.call("POST", "/api/auth/operator-apply", {**base, "shelterId": "999"})
+        self.assertEqual((st, err["error"]), (404, "no_shelter"))
+        st, err = anon.call("POST", "/api/auth/operator-apply", {**base, "shelterId": "030", "phone": "9000000001"})
+        self.assertEqual((st, err["error"]), (409, "phone_taken"))  # the coordinator's own number
+        # Declined: sign-in shows the reason; the number may ask again.
+        a = anon.ok("POST", "/api/auth/operator-apply", {**base, "shelterId": "030"})["application"]
+        self.w.admin.ok("POST", f"/api/admin/operator-applications/{a['id']}/reject", {"note": "Not on the staff list"})
+        st, err = Client(self.w.app).call("POST", "/api/auth/login", {"phone": base["phone"], "password": base["password"]})
+        self.assertEqual((st, err["error"]), (403, "operator_rejected"))
+        self.assertIn("Not on the staff list", err["message"])
+        # Two people ask for the same shelter: the second approval is refused.
+        a1 = anon.ok("POST", "/api/auth/operator-apply", {**base, "shelterId": "030"})["application"]
+        a2 = anon.ok("POST", "/api/auth/operator-apply", {**base, "phone": "9555500033", "shelterId": "030"})["application"]
+        self.w.admin.ok("POST", f"/api/admin/operator-applications/{a1['id']}/approve", {})
+        st, err = self.w.admin.call("POST", f"/api/admin/operator-applications/{a2['id']}/approve", {})
+        self.assertEqual((st, err["error"]), (409, "shelter_has_operator"))
+
 
 class HttpServer(unittest.TestCase):
     @classmethod

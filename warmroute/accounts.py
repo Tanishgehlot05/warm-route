@@ -6,7 +6,7 @@ written to the audit log.
 """
 from __future__ import annotations
 
-from . import auth, util
+from . import auth, notify, util
 from .db import dumps
 from .errors import ApiError
 
@@ -209,3 +209,91 @@ def ensure_bootstrap(db, settings) -> str | None:
             return None
         tx.q("UPDATE invites SET used_at = ? WHERE purpose = 'bootstrap' AND used_at IS NULL", (util.iso(),))
         return auth.create_invite(tx, None, "bootstrap", None, 24 * 30)
+
+
+# ---------------------------------------------------------------- operator access requests
+# Shelter staff can ask for an operator account themselves. Nothing is granted until a
+# administrator approves: a pending request does not hold the shelter, cannot sign in and
+# receives no rescue details. On approval the operator account is created, bound to the
+# shelter, with the password the applicant chose.
+
+APPLICATION_STATUS_TEXT = {
+    "pending": "Waiting for an administrator",
+    "approved": "Approved",
+    "rejected": "Not approved",
+    "withdrawn": "Withdrawn",
+}
+
+
+def application_view(a, shelter_name: str | None = None) -> dict:
+    return {"id": a["id"], "name": a["name"], "phone": a["phone"], "shelterId": a["shelter_id"],
+            "shelterName": shelter_name, "designation": a["designation"], "note": a["note"],
+            "status": a["status"], "statusText": APPLICATION_STATUS_TEXT.get(a["status"], a["status"]),
+            "createdAt": a["created_at"], "decidedAt": a["decided_at"], "decisionNote": a["decision_note"]}
+
+
+def apply_operator(tx, settings, body) -> dict:
+    sid = (body.get("shelterId") or "").strip()
+    name = (body.get("name") or "").strip()
+    sh = tx.one("SELECT * FROM shelters WHERE id = ? AND active = 1", (sid,))
+    if not sh:
+        raise ApiError(404, "no_shelter", "Choose your shelter from the list.")
+    if not 2 <= len(name) <= 80:
+        raise ApiError(400, "bad_name", "Enter your name (2 to 80 characters).")
+    phone = auth.normalize_phone(body.get("phone"))
+    auth.check_password_strength(body.get("password"))
+    if tx.one("SELECT 1 FROM users WHERE phone = ?", (phone,)):
+        raise ApiError(409, "phone_taken",
+                       "This number already has a WarmRoute account. Sign in, or ask a DUSIB administrator to make it an operator.")
+    if tx.one("SELECT 1 FROM operator_applications WHERE phone = ? AND status = 'pending'", (phone,)):
+        raise ApiError(409, "already_applied", "A request from this number is already waiting for an administrator.")
+    if tx.one("SELECT 1 FROM users WHERE shelter_id = ?", (sid,)):
+        raise ApiError(409, "shelter_has_operator",
+                       "This shelter already has an operator account. Ask a DUSIB administrator if it should be moved to you.")
+    designation = (body.get("designation") or "").strip()[:60] or None
+    note = (body.get("note") or "").strip()[:300] or None
+    aid, now = util.new_id("oa"), util.iso()
+    tx.q("""INSERT INTO operator_applications(id, name, phone, password_hash, shelter_id, designation, note, status, created_at)
+            VALUES (?,?,?,?,?,?,?, 'pending', ?)""",
+         (aid, name, phone, auth.hash_password(body["password"], settings.pbkdf2_iterations), sid, designation, note, now))
+    _audit(tx, None, "operator_applied", f"{name} asked to operate {sh['name']} (NS {sid})",
+           {"applicationId": aid, "shelterId": sid})
+    notify.notify(tx, notify.admins(tx), None, "operator_application", "Operator access requested",
+                  f"{name} asked to be the operator of {sh['name']} (NS {sid}). Check it under Operators.")
+    return application_view(tx.one("SELECT * FROM operator_applications WHERE id = ?", (aid,)), sh["name"])
+
+
+def pending_application_for_login(tx, phone: str, password: str):
+    """The newest application for this number whose password matches, if any (for a clear sign-in message)."""
+    a = tx.one("SELECT * FROM operator_applications WHERE phone = ? ORDER BY created_at DESC LIMIT 1", (phone,))
+    if a and a["status"] in ("pending", "rejected") and auth.verify_password(password, a["password_hash"]):
+        return a
+    return None
+
+
+def decide_application(tx, admin, aid: str, approve: bool, note: str | None = None) -> dict:
+    a = tx.one("SELECT * FROM operator_applications WHERE id = ?", (aid,))
+    if not a:
+        raise ApiError(404, "not_found", "No such request.")
+    if a["status"] != "pending":
+        raise ApiError(409, "already_decided", "This request was already handled.")
+    sh = tx.one("SELECT * FROM shelters WHERE id = ?", (a["shelter_id"],))
+    now = util.iso()
+    note = (note or "").strip()[:300] or None
+    uid = None
+    if approve:
+        if tx.one("SELECT 1 FROM users WHERE shelter_id = ?", (a["shelter_id"],)):
+            raise ApiError(409, "shelter_has_operator",
+                           "That shelter got an operator in the meantime. Move or suspend that account first, or decline this request.")
+        if tx.one("SELECT 1 FROM users WHERE phone = ?", (a["phone"],)):
+            raise ApiError(409, "phone_taken", "That number now has another account. Decline this request.")
+        uid = util.new_id("u")
+        tx.q("""INSERT INTO users(id, name, phone, password_hash, role, status, shelter_id, assigned_by, assigned_at, created_at, updated_at)
+                VALUES (?,?,?,?, 'operator', 'active', ?, ?, ?, ?, ?)""",
+             (uid, a["name"], a["phone"], a["password_hash"], a["shelter_id"], admin["id"], now, now, now))
+    tx.q("""UPDATE operator_applications SET status = ?, decided_by = ?, decided_at = ?, decision_note = ?, user_id = ?
+            WHERE id = ?""", ("approved" if approve else "rejected", admin["id"], now, note, uid, aid))
+    _audit(tx, admin, "operator_approved" if approve else "operator_application_rejected",
+           f"{'Approved' if approve else 'Declined'} {a['name']} as operator of {sh['name']} (NS {a['shelter_id']})",
+           {"applicationId": aid, "userId": uid, "shelterId": a["shelter_id"]})
+    return application_view(tx.one("SELECT * FROM operator_applications WHERE id = ?", (aid,)), sh["name"])

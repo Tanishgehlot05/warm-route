@@ -45,7 +45,7 @@ Needs **Python 3.10 or newer** and nothing else: no packages, no database server
 - **Mac / Linux:** `./start.sh`
 - **Any system:** `python run.py --open`
 
-The site opens at http://localhost:8080. On the first start, the console prints a one-time link to create the first coordinator (administrator) account.
+The site opens at http://localhost:8080. On the first start, the console prints a one-time link to create the first DUSIB administrator account.
 
 To reach it from a phone on the same Wi-Fi, use the "On your network" address printed at start. Phones only give GPS to **HTTPS** pages, so for real GPS on a phone either deploy behind HTTPS (see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)) or start with a certificate: `python run.py --cert cert.pem --key key.pem`.
 
@@ -70,12 +70,14 @@ Copy `.env.example` to `.env`. The important settings:
 
 | Role | Who | Can |
 |---|---|---|
-| Volunteer | anyone, self sign-up with a mobile number | report people, follow their rescues, opt in as a driver, accept nearby transport requests |
-| Operator | one per shelter, invited by a coordinator | see and answer requests for **their shelter only**, watch the driver approach, confirm handover |
-| Coordinator (admin) | DUSIB staff | invite operators and coordinators, move or suspend accounts, fix shelter map locations, watch the data feed, act on escalated rescues, read the audit log |
+| Helper | anyone, self sign-up with a mobile number | report people who need shelter, follow their rescues, take the person to the shelter themselves or ask for a driver |
+| Volunteer / Coordinator | volunteers with a vehicle, and coordinators named by DUSIB or a shelter (same account type as a helper, with driving switched on) | everything a helper can do, plus get alerts for people within 3 km who need a ride, navigate to the pickup and drive them to the confirmed bed |
+| Shelter operator | one per shelter: shelter staff request access and an administrator approves, or an administrator invites them | see and answer requests for **their shelter only**, watch the driver approach, confirm handover |
+| Administrator | DUSIB staff | approve and invite operators, invite administrators, move or suspend accounts, fix shelter map locations, watch the data feed, act on escalated rescues, read the audit log |
 
-1. Open the one-time setup link from the console and create the coordinator account.
-2. In **Operators**, add an operator for each participating shelter. Each gets a one-time link (valid 72 h) to set a password. An operator stays bound to that shelter until a coordinator moves them; the database enforces one operator per shelter.
+1. Open the one-time setup link from the console and create the first administrator account.
+2. Shelter staff open **Sign in → Shelter operator → Request operator access**, pick their shelter and choose a password. An administrator sees the request under **Operators → Access requests** and approves or declines it; once approved, the operator signs in with that number and password. A pending request grants nothing and does not hold the shelter.
+   Alternatively, in **Operators**, add an operator for a shelter yourself. Each gets a one-time link (valid 72 h) to set a password. An operator stays bound to that shelter until an administrator moves them; the database enforces one operator per shelter.
 3. In **Shelters**, set the map location of any shelter that lacks one (183 of the 369 shelters in the shipped list have coordinates, taken from DUSIB's own shelter pages). Only shelters with a location and an operator receive requests.
 
 There are no built-in demo accounts or demo data. Everything is created through the app.
@@ -149,7 +151,7 @@ See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md): a single server or container behin
 - **Road routing needs a Google key.** Without `GOOGLE_MAPS_API_KEY` the app falls back to straight-line ordering and says so on every screen; no route line is drawn. The Google integration follows the documented Routes API but has not yet been run against a live key.
 - **Map display uses Leaflet with OpenStreetMap tiles**, not Google map tiles. Routes, distances and ETAs come from Google; the navigate button opens Google Maps.
 - **Alerts reach open browsers** (live stream plus system notifications while the tab is open or in the background). There is no push once the browser is closed, so operators should keep the dashboard open during shifts. SMS or Web Push is the next step.
-- **Shelter locations:** 186 of the 369 shelters in the shipped list have no coordinates yet; coordinators set them in the Shelters screen.
+- **Shelter locations:** 186 of the 369 shelters in the shipped list have no coordinates yet; administrators set them in the Shelters screen.
 - DUSIB counts are from the previous night and can be wrong; the operator's answer is what counts.
 - Single-server design (SQLite). Fine for a city pilot; a large deployment would move to PostgreSQL and a shared event bus.
 

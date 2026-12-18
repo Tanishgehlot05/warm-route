@@ -293,3 +293,41 @@ body.service-app {
 .service-app .leaflet-control-attribution {background:#252e51 !important;color:#d4d9ef !important;}
 .service-app .leaflet-control-attribution a {color:#e6eaff !important;}
 .service-app .leaflet-bar a:hover {color:var(--wr-ink);}
+
+/* Who is signing in: volunteer, shelter operator or coordinator */
+.role-switch {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;margin:0 0 1.4rem;border:1px solid var(--wr-rule);border-radius:var(--r-sm);overflow:hidden;}
+.role-switch a {min-height:44px;display:flex;align-items:center;justify-content:center;text-align:center;line-height:1.2;padding:.45rem .5rem;color:var(--wr-muted);text-decoration:none;font-weight:600;background:var(--wr-surface);}
+.role-switch a + a {border-left:1px solid var(--wr-rule);}
+.role-switch a:hover {color:var(--wr-ink);}
+.auth .role-switch a[aria-current="page"] {background:var(--wr-action);color:#fff !important;}
+.role-switch a:focus-visible {outline:3px solid var(--wr-action);outline-offset:-3px;}
+
+/* Operator access requests (coordinator view) */
+.applications {margin-bottom:1.5rem;}
+.application {display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:.8rem 1.2rem;padding:.9rem 1rem;border:1px solid var(--wr-rule);border-left:4px solid var(--wr-action);border-radius:var(--r-sm);background:var(--wr-surface);list-style:none;}
+.application + .application {margin-top:.6rem;}
+.application p {margin:.35rem 0 0;}
+@media (max-width:420px) {.role-switch a {font-size:.9rem;}}
+
+/* Each profile has its own colour, so a shared phone or a screen recording shows at a glance who is acting.
+   Helper: lamp amber. Volunteer / Coordinator: road green. Shelter operator: indigo. Administrator: plum. */
+body[data-role="helper"] {--wr-action:#9a4a0c;--wr-action-hover:#7d3b08;--wr-link:#8a420b;--wr-focus:#9a4a0c;--wr-hover:#fbe9d4;--role-band:#f6e3c9;--role-page:#faf4ea;}
+body[data-role="driver"] {--wr-action:#0e6b58;--wr-action-hover:#0a5546;--wr-link:#0c5f4f;--wr-focus:#0e6b58;--wr-hover:#dcefe8;--role-band:#d3eae1;--role-page:#f1f7f3;}
+body[data-role="operator"] {--wr-action:#35438a;--wr-action-hover:#293675;--wr-link:#343e89;--wr-focus:#3f4a9a;--wr-hover:#e6eaff;--role-band:#dfe3f7;--role-page:#f4f3fb;}
+body[data-role="admin"] {--wr-action:#6b2f5a;--wr-action-hover:#55244a;--wr-link:#6b2f5a;--wr-focus:#6b2f5a;--wr-hover:#f2e3ee;--role-band:#ecd9e6;--role-page:#f7f2f5;}
+body[data-role] {background:var(--role-page);}
+body[data-role] .appbar {border-top:4px solid var(--wr-action);}
+body[data-role].service-app .btn:not(.btn-primary):not(.btn-danger):not(.btn-ok):hover {background:var(--role-band);}
+.role-chip {display:none;margin-right:auto;padding:.2rem .65rem;border-radius:999px;background:var(--role-band);color:var(--wr-action);font-weight:650;font-size:.88rem;white-space:nowrap;}
+body[data-role] .role-chip:not(:empty) {display:inline-block;}
+.role-kicker {margin:.8rem 0 0;color:var(--wr-action);font-weight:650;}
+.role-hero {display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:1rem 2rem;margin:.6rem 0 1.2rem;padding:1.1rem 1.25rem 1.3rem;border-left:6px solid var(--wr-action);border-radius:0 var(--r-sm) var(--r-sm) 0;background:var(--role-band);}
+.role-hero .page-title {margin-top:.2rem;}
+.role-hero .lead {color:var(--wr-ink);margin:.4rem 0;}
+.role-hero > div:first-child {flex:1 1 26rem;}
+.driver-status {flex:0 1 22rem;}
+.driver-status .figures {margin:0;}
+.driver-status p {margin:.5rem 0 0;}
+.role-switch.two {grid-template-columns:repeat(2,minmax(0,1fr));}
+.admin-link {border-top:0 !important;padding-top:0 !important;font-size:.92rem;}
+@media (max-width:560px) {.role-chip {font-size:.78rem;padding:.15rem .5rem;} .role-hero {padding:.9rem;} }

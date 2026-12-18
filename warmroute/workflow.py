@@ -366,13 +366,13 @@ class Service:
                        offer_expires_at=None, routing_note=note, route=None)
         msg = ("No suitable shelter with an operator on WarmRoute is left within reach"
                + (f" after {tried} shelter(s) declined or did not answer" if tried else "")
-               + ". Escalated to the coordinators.")
+               + ". Escalated to the DUSIB administrators.")
         self._event(tx, r["id"], None, "escalated", msg)
-        notify(tx, admins(tx), r["id"], "escalated", "Rescue needs a coordinator",
+        notify(tx, admins(tx), r["id"], "escalated", "Rescue needs an administrator",
                f"No shelter confirmed admission for {Party(**r['party']).describe()}. Open WarmRoute to act.")
         notify(tx, [r["created_by"], r.get("transport_user_id")], r["id"], "escalated",
                "No shelter has confirmed yet",
-               "Coordinators have been alerted. Keep the person warm; in an emergency call 112.")
+               "DUSIB administrators have been alerted. Keep the person warm; in an emergency call 112.")
 
     # ------------------------------------------------------------------ routes
     def refresh_route(self, rid: str) -> None:
@@ -653,7 +653,7 @@ class Service:
             self._need(self._driver(r) == user["id"], "Only the driver can start the trip.", "forbidden", 403)
             self._need(r["phase"] == OPEN, "The trip has already started or ended.")
             self._need(r["shelter_state"] != EXHAUSTED,
-                       "No shelter has confirmed. Wait for a coordinator before moving the person.", "no_destination")
+                       "No shelter has confirmed. Wait for an administrator before moving the person.", "no_destination")
             r = self._save(tx, r, phase=IN_TRANSIT)
             sh = self._shelter(tx, r["current_shelter_id"])
             confirmed = r["shelter_state"] == ACCEPTED
@@ -741,6 +741,6 @@ class Service:
                            "That shelter has no operator on WarmRoute yet.", "no_operator", 400)
             r = self._save(tx, r, shelter_state=SEARCHING)
             self._event(tx, rid, user, "retry",
-                        f"Coordinator asked {self._shelter(tx, shelter_id)['name']} directly" if shelter_id
-                        else "Coordinator started a wider search")
+                        f"Administrator asked {self._shelter(tx, shelter_id)['name']} directly" if shelter_id
+                        else "Administrator started a wider search")
         self.route_next(rid, user, widen=True, only=shelter_id)
