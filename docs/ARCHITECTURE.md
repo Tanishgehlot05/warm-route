@@ -7,7 +7,7 @@
 | `config.py` | Settings from environment variables or `.env` |
 | `db.py` | SQLite schema, `BEGIN IMMEDIATE` transactions with after-commit hooks, WAL mode |
 | `auth.py` | PBKDF2-SHA256 passwords, hashed session tokens, invite links, login rate limiting |
-| `accounts.py` | Volunteer sign-up, operator and coordinator invitations, reassignment, suspension, audit |
+| `accounts.py` | Volunteer sign-up, operator and administrator invitations, reassignment, suspension, audit |
 | `dusib.py` | Reads and parses the DUSIB occupancy report; records failures |
 | `availability.py` | Reported vs committed beds; staleness rules |
 | `eligibility.py` | Which shelters fit a group (general, women, family, children, special needs) |
@@ -31,7 +31,7 @@ phase            OPEN ──start──▶ IN_TRANSIT ──arrive──▶ ARRI
 shelter_state    SEARCHING ──ask──▶ PENDING ──accept──▶ ACCEPTED
                      ▲                 │ reject / timeout        │ withdraw
                      └─────────────────┴─────────────────────────┘   (shelter added to `excluded`)
-                 SEARCHING with no candidate left ──▶ EXHAUSTED (escalated; coordinator can widen or pick)
+                 SEARCHING with no candidate left ──▶ EXHAUSTED (escalated; administrator can widen or pick)
 
 transport_state  UNDECIDED ──▶ SELF
                  UNDECIDED / SELF ──help──▶ REQUIRED ──first claim──▶ ASSIGNED ──release──▶ REQUIRED
@@ -52,10 +52,10 @@ transport_state  UNDECIDED ──▶ SELF
 
 Rules worth knowing:
 
-- A rejection excludes that shelter for this request only. It is never asked again for that request, including by a coordinator.
+- A rejection excludes that shelter for this request only. It is never asked again for that request, including by a administrator.
 - The search origin is the driver's latest GPS position when the trip is under way, otherwise the pickup point.
 - Arrival is only possible at a shelter that has accepted. The trip may start before acceptance, with a warning; a later decline reroutes from the driver's position.
-- The request closes (COMPLETED) only when the operator or a coordinator confirms the handover. Location updates are refused once the request has arrived, completed or been cancelled.
+- The request closes (COMPLETED) only when the operator or a administrator confirms the handover. Location updates are refused once the request has arrived, completed or been cancelled.
 
 ## Choosing a shelter
 
@@ -78,7 +78,7 @@ SQLite, schema version 1 (`meta.schema_version`). It is created automatically at
 
 | Table | Purpose |
 |---|---|
-| `users` | volunteers, operators (`shelter_id` UNIQUE: one operator per shelter), coordinators; helper opt-in and locations |
+| `users` | volunteers, operators (`shelter_id` UNIQUE: one operator per shelter), administrators; helper opt-in and locations |
 | `sessions` | SHA-256 hashes of session tokens, with expiry |
 | `invites` | one-time setup and reset links (hashed) |
 | `shelters` | DUSIB shelter facts and map location; never occupancy |
@@ -97,5 +97,5 @@ SQLite, schema version 1 (`meta.schema_version`). It is created automatically at
 - Passwords: PBKDF2-SHA256 with 260,000 iterations and a per-user salt. Session and invite tokens are stored only as hashes.
 - Cookie: `HttpOnly`, `SameSite=Lax`, and `Secure` under HTTPS. State-changing requests must send `X-Requested-With: WarmRoute`.
 - Headers: strict Content-Security-Policy with no inline scripts, `nosniff`, `frame-ancestors 'none'`, and a Permissions-Policy limiting geolocation and camera to the site.
-- Photos: type checked by magic bytes (JPEG, PNG, WebP), size-limited, re-encoded on the phone (which strips EXIF GPS), served with `Cache-Control: private, no-store` only to the volunteer, assigned driver, current operator and coordinators.
+- Photos: type checked by magic bytes (JPEG, PNG, WebP), size-limited, re-encoded on the phone (which strips EXIF GPS), served with `Cache-Control: private, no-store` only to the volunteer, assigned driver, current operator and administrators.
 - Login: at most 8 failures per number and per IP every 15 minutes.

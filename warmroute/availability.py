@@ -21,10 +21,13 @@ def source_state(tx, settings) -> dict:
     last_ok, last_try = st.get("last_success_at"), st.get("last_attempt_at")
     latest = st.get("latest_night")
     reason = None
+    replay = bool(getattr(settings, "demo_mode", False))
     if not last_ok:
         reason = "No successful refresh from DUSIB yet"
     elif (st.get("consecutive_failures") or 0) > 0:
         reason = f"The last refresh failed ({st.get('last_error') or 'unknown error'})"
+    elif replay:
+        pass  # the demo replays a saved official report on purpose; its night is shown everywhere
     elif util.age_s(last_ok) > settings.stale_after_hours * 3600:
         reason = f"No successful refresh for over {settings.stale_after_hours:g} hours"
     elif not latest or latest < (util.today_ist() - timedelta(days=1)).isoformat():
@@ -42,6 +45,7 @@ def source_state(tx, settings) -> dict:
         "stale": reason is not None,
         "staleReason": reason,
         "refreshMinutes": settings.dusib_refresh_minutes,
+        "replay": replay,
     }
 
 

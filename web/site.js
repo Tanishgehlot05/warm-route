@@ -17,7 +17,7 @@
       el.innerHTML = '<span class="warn">Bed numbers are not shown right now.</span> ' + esc(src.staleReason) +
         ". Shelters are still asked in order of driving time, and each operator confirms beds directly.";
     } else {
-      el.innerHTML = "DUSIB occupancy report (" + esc(M.fmtNight(src.latestNight)) + "): <strong>" +
+      el.innerHTML = (src.replay ? "<strong>Demo:</strong> replaying a saved copy of the real report. " : "") + "DUSIB occupancy report (" + esc(M.fmtNight(src.latestNight)) + "): <strong>" +
         sum.sheltersWithFreeBeds + " shelters reported free beds</strong>, " + sum.sheltersFull + " were full or over capacity, " +
         sum.sheltersUnknown + " have no count. Report read " + esc(M.ago(src.lastSuccessAt)) + ".";
     }
@@ -34,6 +34,10 @@
   async function init() {
     let cfg = null;
     try { cfg = await getJSON("/api/config"); } catch (e) { /* map still works with defaults */ }
+    if (cfg && cfg.demo) {
+      const link = document.querySelector(".demo-link");
+      if (link) link.hidden = false;
+    }
     const map = M.makeMap(document.getElementById("hero-map"), cfg, { zoom: 11, scrollWheelZoom: false });
     try {
       const [sum, data] = await Promise.all([getJSON("/api/public/summary"), getJSON("/api/shelters")]);

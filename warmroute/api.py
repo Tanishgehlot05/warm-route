@@ -10,7 +10,7 @@ import json
 import re
 from dataclasses import dataclass, field
 
-from . import __version__, accounts, auth, util
+from . import __version__, accounts, auth, demo, util
 from . import views as V
 from .errors import ApiError
 from .workflow import _req
@@ -117,7 +117,35 @@ def config(app, ctx):
                                                     "reason": getattr(app.router, "reason", None)},
                  "transportRadiusKm": app.s.transport_radius_km, "operatorTimeoutS": app.s.operator_timeout_s,
                  "photoMaxBytes": app.s.photo_max_bytes, "sourceUrl": app.s.dusib_url,
-                 "tiles": {"url": app.s.tile_url, "attribution": app.s.tile_attribution}}
+                 "tiles": {"url": app.s.tile_url, "attribution": app.s.tile_attribution},
+                 "demo": demo.state(app) if app.s.demo_mode else None}
+
+
+# ---------------------------------------------------------------- demo mode only
+def _demo_only(app):
+    if not app.s.demo_mode:
+        raise ApiError(404, "not_found", "No such API endpoint.")
+
+
+@route("POST", "/api/demo/session", None)
+def demo_session(app, ctx):
+    _demo_only(app)
+    return 200, demo.session(app, str(ctx.json().get("who") or ""))
+
+
+@route("POST", "/api/demo/reset", None)
+def demo_reset(app, ctx):
+    _demo_only(app)
+    demo.reset(app)
+    from .notify import broadcast
+    broadcast({"type": "demo_reset"})
+    return 200, {"ok": True}
+
+
+@route("GET", "/api/demo/state", None)
+def demo_state(app, ctx):
+    _demo_only(app)
+    return 200, demo.state(app)
 
 
 @route("GET", "/api/health", None)

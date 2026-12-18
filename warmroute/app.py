@@ -7,7 +7,7 @@ import os
 import threading
 import time
 
-from . import accounts, dusib, util
+from . import accounts, demo, dusib, util
 from .auth import LoginLimiter
 from .db import Database, dumps
 from .notify import broadcast
@@ -50,11 +50,14 @@ class App:
         self.router = router or make_router(settings)
         self.service = Service(self.db, settings, self.router, self.photos)
         self.limiter = LoginLimiter()
-        self.fetch = fetch or dusib.fetch_range
+        self.fetch = fetch or (demo.snapshot_fetch if settings.demo_mode else dusib.fetch_range)
         self.started_at = util.iso()
         seed_shelters(self.db)
         self._stop = threading.Event()
         self._refresh_lock = threading.Lock()
+        if settings.demo_mode:
+            self.refresh_source()
+            demo.setup(self)
 
     def bootstrap_token(self) -> str | None:
         return accounts.ensure_bootstrap(self.db, self.s)

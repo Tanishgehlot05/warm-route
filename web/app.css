@@ -4,7 +4,7 @@ body { min-height: 100vh; }
 
 /* Top bar */
 .appbar {
-  position: sticky; top: 0; z-index: 1000;
+  position: sticky; top: 0; z-index: 1100; /* above the map controls (Leaflet uses 1000) */
   display: flex; align-items: center; justify-content: space-between; gap: 0.75rem;
   padding: 0.55rem clamp(0.9rem, 3vw, 2rem); padding-top: max(0.55rem, env(safe-area-inset-top));
   background: var(--night-deep); border-bottom: 1px solid var(--wr-rule);
@@ -294,7 +294,7 @@ body.service-app {
 .service-app .leaflet-control-attribution a {color:#e6eaff !important;}
 .service-app .leaflet-bar a:hover {color:var(--wr-ink);}
 
-/* Who is signing in: volunteer, shelter operator or coordinator */
+/* Who is signing in: helper, volunteer or shelter operator */
 .role-switch {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;margin:0 0 1.4rem;border:1px solid var(--wr-rule);border-radius:var(--r-sm);overflow:hidden;}
 .role-switch a {min-height:44px;display:flex;align-items:center;justify-content:center;text-align:center;line-height:1.2;padding:.45rem .5rem;color:var(--wr-muted);text-decoration:none;font-weight:600;background:var(--wr-surface);}
 .role-switch a + a {border-left:1px solid var(--wr-rule);}
@@ -302,7 +302,7 @@ body.service-app {
 .auth .role-switch a[aria-current="page"] {background:var(--wr-action);color:#fff !important;}
 .role-switch a:focus-visible {outline:3px solid var(--wr-action);outline-offset:-3px;}
 
-/* Operator access requests (coordinator view) */
+/* Operator access requests (administrator view) */
 .applications {margin-bottom:1.5rem;}
 .application {display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:.8rem 1.2rem;padding:.9rem 1rem;border:1px solid var(--wr-rule);border-left:4px solid var(--wr-action);border-radius:var(--r-sm);background:var(--wr-surface);list-style:none;}
 .application + .application {margin-top:.6rem;}
@@ -310,7 +310,7 @@ body.service-app {
 @media (max-width:420px) {.role-switch a {font-size:.9rem;}}
 
 /* Each profile has its own colour, so a shared phone or a screen recording shows at a glance who is acting.
-   Helper: lamp amber. Volunteer / Coordinator: road green. Shelter operator: indigo. Administrator: plum. */
+   Helper: lamp amber. Volunteer: road green. Shelter operator: indigo. Administrator: plum. */
 body[data-role="helper"] {--wr-action:#9a4a0c;--wr-action-hover:#7d3b08;--wr-link:#8a420b;--wr-focus:#9a4a0c;--wr-hover:#fbe9d4;--role-band:#f6e3c9;--role-page:#faf4ea;}
 body[data-role="driver"] {--wr-action:#0e6b58;--wr-action-hover:#0a5546;--wr-link:#0c5f4f;--wr-focus:#0e6b58;--wr-hover:#dcefe8;--role-band:#d3eae1;--role-page:#f1f7f3;}
 body[data-role="operator"] {--wr-action:#35438a;--wr-action-hover:#293675;--wr-link:#343e89;--wr-focus:#3f4a9a;--wr-hover:#e6eaff;--role-band:#dfe3f7;--role-page:#f4f3fb;}
@@ -331,3 +331,13 @@ body[data-role] .role-chip:not(:empty) {display:inline-block;}
 .role-switch.two {grid-template-columns:repeat(2,minmax(0,1fr));}
 .admin-link {border-top:0 !important;padding-top:0 !important;font-size:.92rem;}
 @media (max-width:560px) {.role-chip {font-size:.78rem;padding:.15rem .5rem;} .role-hero {padding:.9rem;} }
+
+/* Demo mode (only with DEMO_MODE=true): a ribbon at the top of each frame */
+.demo-ribbon { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; padding: .45rem 1rem;
+  background: #fff3c4; color: #3d2c00; border-bottom: 1px solid #e3c766; font-size: .875rem; line-height: 1.35; }
+.demo-ribbon.bad { background: #ffe1dc; color: #6b1308; }
+.demo-ribbon .demo-drive { font: inherit; font-weight: 600; padding: .3rem .8rem; border-radius: 6px;
+  border: 1px solid #0e6b58; background: #0e6b58; color: #fff; cursor: pointer; }
+.demo-ribbon .demo-drive:disabled { opacity: .6; cursor: progress; }
+.demo-ribbon .demo-drive:focus-visible { outline: 3px solid #f2a33a; outline-offset: 2px; }
+.demo-ribbon .demo-note { color: #5a4600; }

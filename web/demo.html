@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>WarmRoute demo · Helper, Volunteer and Shelter operator</title>
+  <meta name="theme-color" content="#17212f">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="/fonts/anek-latin-wdth.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/base.css">
+  <link rel="stylesheet" href="/demo.css">
+</head>
+<body class="demo-page">
+  <header class="demo-top">
+    <a class="brand" href="/" aria-label="WarmRoute home">
+      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="9" r="5" fill="#f2a33a"/><path d="M16 15v13" stroke="#d6dee6" stroke-width="3" stroke-linecap="round"/><path d="M8 28h16" stroke="#d6dee6" stroke-width="3" stroke-linecap="round"/></svg>
+      <span>WarmRoute</span>
+    </a>
+    <div class="demo-title">
+      <h1>One rescue, three phones</h1>
+      <p id="demo-facts">Simulated people and locations. Shelters and bed counts are DUSIB’s real report.</p>
+    </div>
+    <div class="demo-actions">
+      <button type="button" class="demo-btn" id="demo-reset">Reset demo</button>
+      <a class="demo-btn ghost" href="/">Back to the site</a>
+    </div>
+  </header>
+
+  <ol class="demo-steps" aria-label="The story">
+    <li><strong>Helper</strong> reports a man at Kashmere Gate and picks “I can’t transport them”.</li>
+    <li><strong>Shelter operator</strong> and <strong>Volunteer</strong> are alerted at the same moment.</li>
+    <li>Operator declines: WarmRoute asks the next nearest shelter, and this frame becomes its operator.</li>
+    <li>Operator accepts. Volunteer claims the ride, starts the trip and presses “Simulate the drive”.</li>
+    <li>Volunteer arrives; the operator confirms the handover.</li>
+  </ol>
+
+  <main class="demo-grid">
+    <section class="demo-col helper" aria-labelledby="h-helper">
+      <div class="demo-col-head"><h2 id="h-helper">Helper</h2><span>Asha, on foot at the pickup</span><a href="/app?demo=helper#/" target="_blank" rel="noopener">Open in its own tab</a></div>
+      <iframe title="Helper’s phone" src="/app?demo=helper#/"></iframe>
+    </section>
+    <section class="demo-col volunteer" aria-labelledby="h-volunteer">
+      <div class="demo-col-head"><h2 id="h-volunteer">Volunteer</h2><span>Rahul, e-rickshaw near Tis Hazari</span><a href="/app?demo=volunteer#/" target="_blank" rel="noopener">Open in its own tab</a></div>
+      <iframe title="Volunteer’s phone" src="/app?demo=volunteer#/"></iframe>
+    </section>
+    <section class="demo-col operator" aria-labelledby="h-operator">
+      <div class="demo-col-head"><h2 id="h-operator">Shelter operator</h2><span id="op-shelter">the shelter being asked</span><a href="/app?demo=operator#/" target="_blank" rel="noopener">Open in its own tab</a></div>
+      <iframe title="Shelter operator’s phone" src="/app?demo=operator#/"></iframe>
+    </section>
+  </main>
+  <script src="/demo.js"></script>
+</body>
+</html>
