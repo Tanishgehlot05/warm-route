@@ -56,7 +56,8 @@ Copy `.env.example` to `.env`. The important settings:
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `GOOGLE_MAPS_API_KEY` | none | Server-side key for the **Routes API** (road distance, ETA, route line). Without it, WarmRoute says road routing is unavailable and orders shelters by straight-line distance, clearly labelled. It never draws a made-up route. |
+| `GOOGLE_MAPS_API_KEY` | none | Server-side key for the **Routes API** (road distance, ETA, route line, and turn-by-turn directions by bike, car, bus/metro or on foot). Without it, WarmRoute says road routing is unavailable and orders shelters by straight-line distance, clearly labelled. It never draws a made-up route. |
+| `DIRECTIONS_OSM_URL` | `https://routing.openstreetmap.de` | Free turn-by-turn directions (bike, car, walking) when there is no Google key. Bus and metro directions need the Google key; without it the panel shows a labelled straight-line estimate and an "Open in Google Maps" link. Set to `off` to send nothing to this service. |
 | `PUBLIC_URL` | none | Public https address, used in invite links and for secure cookies. |
 | `DATA_DIR` | `./data` | SQLite database and photos. Back this folder up. |
 | `DUSIB_REFRESH_MINUTES` | 30 | How often the official occupancy report is read. |

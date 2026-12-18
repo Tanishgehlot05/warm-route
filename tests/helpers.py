@@ -143,7 +143,7 @@ class World:
 
     def __init__(self, rows=None, operators=("032", "014", "013", "028", "030"), timeout_s=300):
         self.dir = tempfile.TemporaryDirectory()
-        s = Settings(data_dir=self.dir.name, pbkdf2_iterations=1000, dusib_enabled=False, background_jobs=False,
+        s = Settings(data_dir=self.dir.name, pbkdf2_iterations=1000, dusib_enabled=False, background_jobs=False, directions_osm_url="off",
                      operator_timeout_s=timeout_s)
         self.router = FakeRouter()
         self.rows = dict(rows or DEFAULT_ROWS)

@@ -75,37 +75,60 @@
       i += 1;
     }, stepMs);
   }
-  function line(a, b, n) {
-    const out = [];
-    for (let k = 1; k <= n; k += 1) out.push([a.lat + (b.lat - a.lat) * k / n, a.lng + (b.lng - a.lng) * k / n]);
-    return out;
-  }
 
   async function currentTrip() {
     const r = await realFetch("/api/requests?scope=trips", { headers: { "X-WarmRoute-Session": D.token } });
     if (!r.ok) return null;
     const list = (await r.json()).requests || [];
-    const t = list.find((x) => x.phase === "IN_TRANSIT") || list.find((x) => x.phase === "OPEN");
+    const t = list.find((x) => x.phase === "IN_TRANSIT") || list.find((x) => x.phase === "OPEN" && x.transportState === "ASSIGNED");
     if (!t) return null;
     const full = await realFetch("/api/requests/" + t.id, { headers: { "X-WarmRoute-Session": D.token } });
     return full.ok ? full.json() : null;
   }
 
+  // Points every ~50 m along a route, so the drive moves smoothly and the app sends each fix.
+  function resample(path, stepM) {
+    const out = [];
+    const R = 6371000, RAD = Math.PI / 180;
+    const d = (a, b) => 2 * R * Math.asin(Math.sqrt(Math.sin((b[0] - a[0]) * RAD / 2) ** 2 +
+      Math.cos(a[0] * RAD) * Math.cos(b[0] * RAD) * Math.sin((b[1] - a[1]) * RAD / 2) ** 2));
+    let carry = 0;
+    for (let i = 0; i < path.length - 1; i += 1) {
+      const a = path[i], b = path[i + 1], len = d(a, b);
+      let t = stepM - carry;
+      while (t <= len) {
+        const f = t / len;
+        out.push([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]);
+        t += stepM;
+      }
+      carry = len - (t - stepM);
+    }
+    out.push(path[path.length - 1]);
+    return out;
+  }
+
   async function simulateDrive(btn, note) {
     const r = await currentTrip();
-    if (!r || r.phase !== "IN_TRANSIT") { note.textContent = "Claim a ride, then press Start trip. Then drive."; return; }
-    const dest = r.destination && r.destination.shelter;
-    if (!dest || dest.lat == null) { note.textContent = "This shelter has no map location."; return; }
+    if (!r) { note.textContent = "Open a ride request and press “I’ll drive them” first."; return; }
+    const to = r.phase === "IN_TRANSIT" ? "shelter" : "pickup";
+    const nav = window.WRNav && window.WRNav.current && window.WRNav.current.active();
+    const mode = nav ? nav.mode : "car";
     btn.disabled = true;
-    const here = { lat: pos.lat, lng: pos.lng };
-    const pick = r.pickup && r.pickup.lat != null ? r.pickup : D.state.pickup;
-    note.textContent = "Driving to the pickup…";
-    animate(line(here, pick, 10), 900, () => {
-      note.textContent = "Person picked up. Driving to " + dest.name + "…";
-      animate(line(pick, dest, 24), 900, () => {
-        note.textContent = "At the shelter. Press “We have arrived”.";
-        btn.disabled = false;
-      });
+    note.textContent = to === "pickup" ? "Driving to the pickup point…" : "Driving to the shelter…";
+    let path;
+    try {
+      const res = await realFetch("/api/requests/" + r.id + "/directions?mode=" + mode + "&to=" + to +
+        "&lat=" + pos.lat.toFixed(6) + "&lng=" + pos.lng.toFixed(6), { headers: { "X-WarmRoute-Session": D.token } });
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      path = (await res.json()).path;
+    } catch (e) {
+      const dest = to === "pickup" ? r.pickup : (r.destination && r.destination.shelter);
+      if (!dest || dest.lat == null) { note.textContent = "No destination yet."; btn.disabled = false; return; }
+      path = [[pos.lat, pos.lng], [dest.lat, dest.lng]];
+    }
+    animate(resample(path, 50), 700, () => {
+      note.textContent = to === "pickup" ? "At the pickup. Press “Start the trip”, then simulate the drive again." : "At the shelter. Press “We have arrived”.";
+      btn.disabled = false;
     });
   }
 

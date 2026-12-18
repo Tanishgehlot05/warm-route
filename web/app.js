@@ -328,6 +328,13 @@
   }
   setInterval(tickCountdowns, 1000);
 
+  async function signOut() {
+    try { await api("POST", "/api/auth/logout", {}); } catch (e) { /* signed out anyway */ }
+    Track.stop(); Helper.set(false); stopStream(); clearInterval(S.poll);
+    S.me = null; drawChrome(); go("#/login");
+    toast("Signed out", "");
+  }
+
   // ------------------------------------------------------------------ profiles
   // Three public profiles share one volunteer account type: a Helper reports people;
   // a Volunteer also drives them (transport switched on). DUSIB staff
@@ -470,7 +477,9 @@
           me = await api("PATCH", "/api/me", { transportOptIn: true });
           toast("Driving switched on", "You will hear about people within " + ((S.cfg && S.cfg.transportRadiusKm) || 3) + " km who need a ride. Switch it off in Profile.");
         } else if (me.role === "volunteer" && role === "helper" && me.transportOptIn) {
-          toast("Signed in as a volunteer", "Driving is on for this account. To only report people, switch driving off in Profile.");
+          // The tab you sign in with decides your pages: a volunteer signing in as a helper switches ride alerts off.
+          me = await api("PATCH", "/api/me", { transportOptIn: false });
+          toast("Signed in as a helper", "Ride alerts are off. Sign in as a volunteer to get them again.");
         } else if (me.role !== want) {
           const name = PROFILES[profileOf(me)].label.toLowerCase();
           toast("Signed in as " + (/^[aeiou]/.test(name) ? "an " : "a ") + name, "This number belongs to that account, so you are seeing its pages.");
@@ -978,7 +987,7 @@
             .bindPopup(esc(s.name) + (r.destination.confirmed ? " (confirmed)" : " (waiting for the operator)"));
           pts.push([s.lat, s.lng]);
         }
-        if (r.route && r.route.polyline && r.destination && r.route.shelterId === r.destination.shelter.id) {
+        if (r.route && r.route.polyline && r.destination && r.route.shelterId === r.destination.shelter.id && !(r.allowed && r.allowed.directions)) {
           const line = M.decodePolyline(r.route.polyline);
           L.polyline(line, { color: "#111a26", weight: 9, opacity: 0.7 }).addTo(st.layers);
           L.polyline(line, { color: r.destination.confirmed ? "#6cc3a0" : "#f2a33a", weight: 5 }).addTo(st.layers);
@@ -1031,6 +1040,7 @@
 
     function navLink(r) {
       const me = S.me;
+      if (r.allowed && r.allowed.directions) return "";  // the directions panel above has its own Google Maps link
       const isDriver = r.transport && r.transport.driver && r.transport.driver.id === me.id || (r.transportState === "SELF" && r.createdBy && r.createdBy.id === me.id);
       if (!isDriver) return "";
       if (r.transportState === "ASSIGNED" && r.phase === "OPEN") {
@@ -1154,7 +1164,7 @@
       }
       const isNew = !$("#rmap", v);
       if (isNew) {
-        root.innerHTML = '<div id="head"></div><div class="req-grid"><div class="reqmap" id="rmap" role="region" aria-label="Map of this rescue"></div><div id="side"></div></div>' +
+        root.innerHTML = '<div id="head"></div><section class="nav" id="navbox" aria-label="Directions" hidden></section><div class="req-grid"><div class="reqmap" id="rmap" role="region" aria-label="Map of this rescue"></div><div id="side"></div></div>' +
           '<div id="below"></div>';
       }
       const head = $("#head", root);
@@ -1168,6 +1178,11 @@
       $("#below", root).innerHTML = below(r);
       $$("[data-act]", root).forEach((b) => b.onclick = () => doAct(b.dataset.act, b));
       drawMap(r);
+      if (isNew || !st.nav) {
+        if (st.nav) st.nav.destroy();
+        st.nav = window.WRNav.create({ rid, container: $("#navbox", root), getMap: () => st.map, api, me: S.me });
+      }
+      st.nav.sync(r);
       tickCountdowns();
     }
 
@@ -1251,7 +1266,7 @@
       refresh: load,
       onRequest: (id) => { if (id === rid) load(); },
       onNotification: (n) => { if (n.requestId === rid) load(); },
-      destroy: () => { if (st.map) { try { st.map.stop(); st.map.remove(); } catch (e) { /* map already gone */ } } },
+      destroy: () => { if (st.nav) st.nav.destroy(); if (st.map) { try { st.map.stop(); st.map.remove(); } catch (e) { /* map already gone */ } } },
     };
   }
 
@@ -1309,11 +1324,7 @@
       try { await api("POST", "/api/me/password", { current: f.get("current"), new: f.get("new") }); ev.target.reset(); toast("Password changed", "Other devices were signed out."); }
       catch (e) { $("#pwerr", v).innerHTML = '<div class="error">' + esc(e.message) + "</div>"; }
     };
-    $("#logout", v).onclick = async () => {
-      try { await api("POST", "/api/auth/logout", {}); } catch (e) { /* signed out anyway */ }
-      Track.stop(); Helper.set(false); stopStream(); clearInterval(S.poll);
-      S.me = null; drawChrome(); go("#/login");
-    };
+    $("#logout", v).onclick = signOut;
     return { destroy: () => { if (map) map.remove(); } };
   }
 
@@ -1563,6 +1574,7 @@
   // ------------------------------------------------------------------ boot
   function wireChrome() {
     const drawer = $("#drawer");
+    $("#signout").onclick = signOut;
     $("#bell").onclick = () => { drawer.hidden = !drawer.hidden; if (!drawer.hidden) $("#drawer-close").focus(); };
     $("#drawer-close").onclick = () => { drawer.hidden = true; $("#bell").focus(); };
     $("#notes").onclick = (ev) => { if (ev.target.closest("a")) drawer.hidden = true; };

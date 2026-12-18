@@ -42,6 +42,7 @@ Errors look like `{"error": "code", "message": "Human readable"}` with an HTTP s
 | POST | `/api/requests/{id}/transport/claim` | notified helper | first claim wins; later ones get `409 already_assigned` |
 | POST | `/api/requests/{id}/transport/release` | driver | before the trip starts |
 | POST | `/api/requests/{id}/start` | driver | |
+| GET | `/api/requests/{id}/directions?mode=bike\|car\|bus\|walk&lat=&lng=&to=pickup\|shelter` | driver | turn-by-turn route from `lat,lng` (or the driver's last known point): `distanceM, durationS, path, steps[{text, maneuver, distanceM, at, startIndex, transit?}], provider, estimate, googleMapsUrl`. By default to the pickup before the trip starts, then to the shelter. |
 | POST | `/api/requests/{id}/location` | driver | `lat, lng, accuracy?, at?`; `409 tracking_stopped` once finished |
 | POST | `/api/requests/{id}/reroute` | driver | recompute the route from the latest position |
 | POST | `/api/requests/{id}/arrived` | driver | only at an accepted shelter |
