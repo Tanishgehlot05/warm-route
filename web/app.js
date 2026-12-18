@@ -84,6 +84,9 @@
   function setView(html) {
     const v = $("#view");
     v.innerHTML = html;
+    const auth = v.querySelector(".auth");
+    if (auth) auth.insertAdjacentHTML("afterbegin",
+      '<a class="auth-home" href="/"><span aria-hidden="true">←</span> WarmRoute home</a>');
     return v;
   }
 
@@ -477,9 +480,8 @@
 
   function viewVolunteerHome() {
     const me = S.me;
-    const v = setView('<h1 class="page-title">Tonight</h1>' +
-      '<a class="btn btn-primary btn-block big-cta" href="#/new">Report someone who needs shelter</a>' +
-      '<p class="hint">If someone is unconscious, injured or in danger, call <a href="tel:112">112</a> first.</p>' +
+    const v = setView('<section class="shift-head"><div><h1 class="page-title">Tonight’s rescues</h1><p class="hint">If someone is unconscious, injured or in danger, call <a href="tel:112">112</a> first.</p></div>' +
+      '<a class="btn btn-primary shift-action" href="#/new">Request shelter <span aria-hidden="true">↗</span></a></section>' +
       '<div id="alerts"></div>' +
       '<h2 class="section-title">Your rescues</h2><ul class="list" id="mine"><li class="empty">Loading…</li></ul>' +
       '<div id="offers-wrap"></div>' +
@@ -533,7 +535,7 @@
         $("#shelter", v).innerHTML = '<div class="shelter-head"><div><h1 class="page-title">' + esc(s.name) + '</h1><p class="hint">NS ' + esc(s.id) + " · " +
           esc(s.type || "") + (s.purpose ? " · for " + esc(s.purpose) : "") + " · " + esc(s.agency || "") + "</p></div>" +
           '<dl class="figures"><div><dt>Beds</dt><dd>' + esc(s.capacity) + "</dd></div>" +
-          "<div><dt>Counted last night</dt><dd>" + esc(a.occupancy == null ? "–" : a.occupancy) + "</dd></div>" +
+          "<div><dt>Latest reported occupancy</dt><dd>" + esc(a.occupancy == null ? "–" : a.occupancy) + "</dd></div>" +
           "<div><dt>Sent here tonight</dt><dd>" + esc(a.admittedTonight) + "</dd></div>" +
           "<div><dt>Being asked now</dt><dd>" + esc(a.heldTonight) + "</dd></div></dl></div>" +
           '<p class="hint">' + (src.stale ? '<span class="warn-text">DUSIB data unverified: ' + esc(src.staleReason) + ".</span>" :
@@ -564,9 +566,9 @@
       setView('<h1 class="page-title">New rescue</h1><p class="lead">Rescue requests are made from volunteer accounts. Operators and coordinators act on them.</p>');
       return null;
     }
-    const v = setView('<h1 class="page-title">Report someone who needs shelter</h1>' +
+    const v = setView('<div class="request-intro"><h1 class="page-title">Request shelter</h1><p class="lead">Mark the pickup point and tell the shelter who needs space.</p></div>' +
       '<form id="f" class="new-grid" novalidate>' +
-      '<div><fieldset><legend>Where are they?</legend>' +
+      '<div><fieldset><legend><span class="form-index" aria-hidden="true">01</span> Pickup point</legend>' +
       '<div class="gps-line" id="gps"><span class="gps-dot"></span><span>Finding your location…</span></div>' +
       '<div class="pickmap" id="pickmap"></div>' +
       '<p class="hint">Drag the pin or tap the map to put it exactly where the person is.</p>' +
@@ -576,7 +578,7 @@
       '<button type="button" class="btn btn-ghost" id="retry-gps">Try GPS again</button></details>' +
       "</fieldset></div>" +
       '<div class="form form-wide">' +
-      '<fieldset><legend>Who needs shelter?</legend><div class="stepper">' +
+      '<fieldset><legend><span class="form-index" aria-hidden="true">02</span> Who needs shelter?</legend><div class="stepper">' +
       ["men", "women", "children"].map((k) => '<label><span class="label">' + k[0].toUpperCase() + k.slice(1) + '</span><span class="ctl"><button type="button" data-step="-1" data-k="' + k +
         '" aria-label="Fewer ' + k + '">−</button><input type="number" min="0" max="20" name="' + k + '" value="' + (k === "men" ? 1 : 0) +
         '" inputmode="numeric"><button type="button" data-step="1" data-k="' + k + '" aria-label="More ' + k + '">+</button></span></label>').join("") +
@@ -585,7 +587,7 @@
       '<option value="drug-recovery">Needs a drug rehabilitation shelter</option></select></label></fieldset>' +
       '<fieldset><legend>Photo (optional)</legend><div class="photo-box" id="photo"></div></fieldset>' +
       '<label class="field"><span>Notes for the shelter (optional)</span><textarea name="notes" maxlength="500" placeholder="Landmark, what they are wearing, any health concern"></textarea></label>' +
-      '<fieldset><legend>Transport</legend><div class="radios">' +
+      '<fieldset><legend><span class="form-index" aria-hidden="true">03</span> Transport</legend><div class="radios">' +
       '<label class="radio"><input type="radio" name="transport" value="self" checked><span>I will take them<small>You drive or walk them to the shelter.</small></span></label>' +
       '<label class="radio"><input type="radio" name="transport" value="help"><span>I can’t transport them<small>Volunteers with vehicles within ' + esc(S.cfg.transportRadiusKm) + ' km are asked. The first to accept drives.</small></span></label>' +
       '<label class="radio"><input type="radio" name="transport" value=""><span>Decide later<small>The shelter is asked now; choose transport once it answers.</small></span></label>' +
@@ -990,12 +992,31 @@
         root.innerHTML = '<div id="head"></div><div class="req-grid"><div class="reqmap" id="rmap" role="region" aria-label="Map of this rescue"></div><div id="side"></div></div>' +
           '<div id="below"></div>';
       }
-      $("#head", root).innerHTML = plate(r.status) + '<p class="explain">' + explain(r) + "</p>" + chips(r);
+      const head = $("#head", root);
+      const headHtml = '<p class="work-label">Rescue status</p><h1 class="rescue-title">' + plate(r.status) + '</h1>' +
+        '<p class="explain">' + explain(r) + "</p>" + chips(r) + progressRail(r);
+      if (st.headHtml !== headHtml || isNew) {
+        head.innerHTML = headHtml;
+        st.headHtml = headHtml;
+      }
       $("#side", root).innerHTML = side(r);
       $("#below", root).innerHTML = below(r);
       $$("[data-act]", root).forEach((b) => b.onclick = () => doAct(b.dataset.act, b));
       drawMap(r);
       tickCountdowns();
+    }
+
+    function progressRail(r) {
+      if (r.access === "offer" || ["CANCELLED", "ESCALATED"].includes(r.status)) return "";
+      const idx = r.status === "COMPLETED" ? 3 : r.phase === "ARRIVED" || r.status === "ARRIVED" ? 3 :
+        r.status !== "REROUTING" && (r.phase === "IN_TRANSIT" || r.destinationConfirmed || (r.destination && r.destination.confirmed)) ? 2 : 1;
+      const names = ["Pickup reported", "Bed confirmation", "Ride", "Handover"];
+      return '<ol class="rescue-rail" aria-label="Rescue progress">' + names.map((name, i) => {
+        const done = i < idx || r.status === "COMPLETED";
+        return '<li' + (!done && i === idx ? ' aria-current="step"' : '') + (done ? ' class="done"' : '') +
+          '><span aria-hidden="true">' + (done ? "✓" : "0" + (i + 1)) + '</span>' + name +
+          (done ? '<span class="visually-hidden"> complete</span>' : '') + '</li>';
+      }).join("") + "</ol>";
     }
 
     function chips(r) {

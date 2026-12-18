@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>WarmRoute · Delhi winter night-shelter rescue</title>
-  <meta name="description" content="Coordinate winter rescues in Delhi: pin a person who needs shelter, get a bed confirmed by the nearest DUSIB shelter by road, and arrange transport.">
-  <meta name="theme-color" content="#17212f">
+  <meta name="description" content="Find Delhi night shelters, report someone who needs a bed, or contact the shelter helpline.">
+  <meta name="theme-color" content="#f7f3eb">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="preload" href="/fonts/anek-latin-wdth.woff2" as="font" type="font/woff2" crossorigin>
@@ -13,7 +13,7 @@
   <link rel="stylesheet" href="/base.css">
   <link rel="stylesheet" href="/site.css">
 </head>
-<body>
+<body class="field-site service-site">
   <a class="skip" href="#main">Skip to content</a>
   <header class="topbar">
     <a class="brand" href="/" aria-label="WarmRoute home">
@@ -22,48 +22,56 @@
     </a>
     <nav class="topnav" aria-label="Main">
       <a href="#how">How it works</a>
-      <a href="#data">Bed data</a>
-      <a href="/privacy">Privacy</a>
       <a class="btn btn-ghost" href="/app#/login">Sign in</a>
     </nav>
   </header>
 
   <main id="main">
+    <aside class="urgent-strip" aria-label="Emergency help">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M12 8v5m0 3v.5M10.45 4.7 2.8 18a1.6 1.6 0 0 0 1.4 2.4h15.6a1.6 1.6 0 0 0 1.4-2.4L13.4 4.7a1.7 1.7 0 0 0-2.95 0Z"/></svg>
+      <p><strong>Immediate danger?</strong> If someone is unconscious, injured or unsafe, <a href="tel:112">call 112</a>.</p>
+    </aside>
+
     <section class="hero" aria-labelledby="hero-title">
       <div class="hero-copy">
-        <h1 id="hero-title">Get someone off a freezing pavement and into a shelter bed tonight.</h1>
-        <p class="lede">Pin where they are. WarmRoute asks the nearest DUSIB night shelter by road, waits for the operator to confirm a bed, and finds a volunteer driver if you can’t take them yourself.</p>
+        <h1 id="hero-title">Night shelter help in Delhi</h1>
+        <p class="lede">Report where someone needs shelter. A shelter operator must confirm a bed before a ride can be arranged.</p>
         <div class="hero-actions">
           <a class="btn btn-primary btn-big" href="/app#/new">Report someone who needs shelter</a>
-          <a class="btn btn-ghost btn-big" href="/app#/register">Volunteer with a vehicle</a>
+          <a class="volunteer-link" href="/app#/register">Volunteer to drive</a>
         </div>
-        <p class="emergency">If someone is unconscious, injured or in danger, call <a href="tel:112">112</a> first. DUSIB’s shelter helpline is <a href="tel:14461">14461</a>.</p>
+        <p class="service-contact">Shelter information: <a href="tel:14461">call DUSIB on 14461</a></p>
       </div>
-      <div class="hero-map" aria-label="Map of Delhi night shelters">
-        <div id="hero-map" class="map-fill"></div>
-        <div class="fog" aria-hidden="true"><span></span><span></span><span></span></div>
-        <div class="map-key" id="map-key">
-          <span><i class="lamp available"></i> beds reported free last night</span>
-          <span><i class="lamp full"></i> full</span>
-          <span><i class="lamp unknown"></i> no current count</span>
+      <section class="hero-map" aria-labelledby="map-title">
+        <div class="map-heading">
+          <div><h2 class="map-title" id="map-title">Shelters on the map</h2><p id="map-result" role="status">Loading shelter locations…</p></div>
+          <div class="map-links"><a class="map-skip" href="#tonight-title">Skip map</a><button class="map-reset" id="map-reset" type="button" disabled>Reset view</button></div>
         </div>
-      </div>
+        <div class="map-key" role="group" aria-label="Filter markers by reported occupancy">
+          <button type="button" data-map-status="all" aria-pressed="true" disabled>All</button>
+          <button type="button" data-map-status="available" aria-pressed="false" disabled><i class="lamp available" aria-hidden="true"></i> Reported free</button>
+          <button type="button" data-map-status="full" aria-pressed="false" disabled><i class="lamp full" aria-hidden="true"></i> Reported full</button>
+          <button type="button" data-map-status="unknown" aria-pressed="false" disabled><i class="lamp unknown" aria-hidden="true"></i> No current count</button>
+        </div>
+        <div id="hero-map" class="map-fill" role="region" aria-label="Interactive map of Delhi shelters"></div>
+      </section>
     </section>
-
     <section class="tonight" aria-labelledby="tonight-title">
-      <h2 id="tonight-title" class="visually-hidden">Shelter data right now</h2>
-      <p id="tonight-line" class="tonight-line">Loading the latest DUSIB occupancy report…</p>
+      <h2 id="tonight-title" class="report-label" tabindex="-1">Occupancy report</h2>
+      <p id="tonight-line" class="tonight-line" role="status">Loading the latest DUSIB occupancy report…</p>
     </section>
 
-    <section id="how" class="band" aria-labelledby="how-title">
-      <h2 id="how-title">How a rescue moves</h2>
+    <section id="how" class="band support-guide" aria-labelledby="how-title">
+      <details class="service-detail">
+        <summary id="how-title">What happens after I report someone?</summary>
+        <div class="service-detail-body">
       <ol class="route-steps">
         <li>
-          <h3>Pin the person</h3>
+          <h3>Mark the pickup point</h3>
           <p>Your phone’s GPS drops a pin. Drag it if it’s off, or type a landmark when GPS is off. A photo is optional and needs their consent.</p>
         </li>
         <li>
-          <h3>Nearest shelter is asked</h3>
+          <h3>Contact a shelter</h3>
           <p>Shelters are ranked by driving time on real roads (Google Routes), skipping ones DUSIB reported full and ones that don’t take this group.</p>
         </li>
         <li>
@@ -71,7 +79,7 @@
           <p>The shelter’s own operator accepts, or declines with a reason. A decline never ends the rescue: the next shelter is asked at once.</p>
         </li>
         <li>
-          <h3>Someone drives</h3>
+          <h3>Arrange a ride</h3>
           <p>Take them yourself, or ask for help. Only volunteers who opted in and are within 3 km hear about it, without names or photos. The first to accept drives.</p>
         </li>
         <li>
@@ -79,10 +87,14 @@
           <p>The driver’s location is shared while moving and stops on arrival. The rescue closes when the operator confirms the person is inside.</p>
         </li>
       </ol>
+        </div>
+      </details>
     </section>
 
     <section class="band roles" aria-labelledby="roles-title">
-      <h2 id="roles-title">Who does what</h2>
+      <details class="service-detail">
+        <summary id="roles-title">Who handles a shelter request?</summary>
+        <div class="service-detail-body">
       <div class="role-cols">
         <div>
           <h3>Volunteers</h3>
@@ -97,37 +109,44 @@
           <p>Administrators invite operators, fix shelter locations, watch the official data feed, and step in when no shelter can take someone.</p>
         </div>
       </div>
+        </div>
+      </details>
     </section>
 
     <section id="data" class="band data" aria-labelledby="data-title">
-      <h2 id="data-title">A reported bed is not a reserved bed</h2>
+      <details class="service-detail">
+        <summary id="data-title">How are bed counts reported?</summary>
+        <div class="service-detail-body">
       <div class="data-cols">
-        <p>Bed numbers come from the <a href="https://www.delhishelterboard.in/occupancy-report/index-dt.php" rel="noopener">DUSIB night shelter occupancy report</a>, read every 30 minutes. It counts how many people slept in each shelter last night. Free beds are estimated as capacity minus that count, minus the people WarmRoute has already sent there tonight.</p>
+        <p>Bed numbers come from the <a href="https://www.delhishelterboard.in/occupancy-report/index-dt.php" rel="noopener">DUSIB night shelter occupancy report</a>, read every 30 minutes. It counts how many people slept in each shelter on the report date. Free beds are estimated as capacity minus that count, minus the people WarmRoute has already sent there tonight.</p>
         <p>That estimate only decides which shelter to ask first. A bed counts as yours when the shelter’s operator accepts. If the report can’t be read or is more than six hours old, WarmRoute says so and shows no free-bed numbers at all.</p>
       </div>
       <dl class="source-facts" id="source-facts"></dl>
+        </div>
+      </details>
     </section>
 
     <section class="band privacy" aria-labelledby="privacy-title">
-      <h2 id="privacy-title">Protecting the people you report</h2>
+      <details class="service-detail">
+        <summary id="privacy-title">How is personal information protected?</summary>
+        <div class="service-detail-body">
       <ul class="plain-list">
         <li>Photos are optional, shrunk on your phone (which also strips hidden location data), and shown only to the shelter operator handling the request, the driver who accepted, and coordinators. Deleted 7 days after the rescue closes.</li>
         <li>Nearby volunteers are told the group size and a rough area. Never a photo, a name or the exact spot until they accept.</li>
         <li>Location sharing runs only during an active trip and stops on arrival or cancellation.</li>
       </ul>
       <p><a href="/privacy">Read the full privacy notice</a></p>
+        </div>
+      </details>
     </section>
 
-    <section class="band deploy" aria-labelledby="deploy-title">
-      <h2 id="deploy-title">Run it for Delhi</h2>
-      <p>WarmRoute is open source and runs on one small server with Python. No other software to install. The first start prints a one-time link to create the coordinator account; coordinators then invite one operator per shelter.</p>
-      <p><a href="https://github.com/deepakscorelab/warmroute" rel="noopener">Source code and deployment guide</a></p>
-    </section>
+
   </main>
 
   <footer class="site-foot">
     <p>Shelter list and occupancy: Delhi Urban Shelter Improvement Board (DUSIB), delhishelterboard.in. Map data © OpenStreetMap contributors. Road routing: Google Maps Platform.</p>
     <p>WarmRoute is an independent open-source project and is not an official Government of Delhi service unless deployed by it.</p>
+    <p><a href="https://github.com/Tanishgehlot05/warm-route" rel="noopener">Source code and deployment guide</a> · <a href="/privacy">Privacy notice</a></p>
   </footer>
 
   <script src="/vendor/leaflet/leaflet.js"></script>
