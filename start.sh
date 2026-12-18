@@ -9,10 +9,14 @@ fi
 if ! "$PY" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)'; then
   echo "Python 3.10 or newer is needed (found $("$PY" --version))."; exit 1
 fi
-if [ ! -d .venv ]; then
-  echo "First run: setting up (about a minute)..."
+if [ ! -x .venv/bin/python ]; then
+  echo "Creating a private Python environment in .venv ..."
+  rm -rf .venv
   "$PY" -m venv .venv
-  .venv/bin/python -m pip install -q --upgrade pip
-  .venv/bin/python -m pip install -q -r local/requirements.txt
+fi
+# Install (or repair) the packages whenever any of them is missing.
+if ! .venv/bin/python -c "import moto, boto3, bs4, requests" 2>/dev/null; then
+  echo "Installing packages, about a minute. Please wait..."
+  .venv/bin/python -m pip install --disable-pip-version-check -r local/requirements.txt
 fi
 exec .venv/bin/python local/devserver.py --open "$@"
