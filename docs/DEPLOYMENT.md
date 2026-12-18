@@ -13,7 +13,7 @@ WarmRoute is one Python process that serves the website, the API and the live ev
 ## Single server (any Linux VM)
 
 ```bash
-git clone https://github.com/vivanshbajaj/warmroute.git && cd warmroute
+git clone https://github.com/deepakscorelab/warmroute.git && cd warmroute
 cp .env.example .env    # set GOOGLE_MAPS_API_KEY, PUBLIC_URL, TRUST_PROXY=true
 python3 run.py --host 127.0.0.1 --port 8080
 ```
