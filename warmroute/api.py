@@ -1,0 +1,506 @@
+"""HTTP API: routing, authentication, role checks and JSON in/out.
+
+Everything under /api. Browsers authenticate with an HttpOnly session cookie.
+State-changing requests must carry the header `X-Requested-With: WarmRoute`
+(a cross-site form cannot set it), which blocks cross-site request forgery.
+"""
+from __future__ import annotations
+
+import json
+import re
+from dataclasses import dataclass, field
+
+from . import __version__, accounts, auth, util
+from . import views as V
+from .errors import ApiError
+from .workflow import _req
+
+COOKIE = "wr_session"
+
+
+@dataclass
+class Ctx:
+    method: str
+    path: str
+    query: dict
+    headers: dict
+    body: bytes
+    ip: str
+    base_url: str
+    token: str | None = None
+    user: object = None
+    set_cookies: list = field(default_factory=list)
+
+    def json(self) -> dict:
+        if not self.body:
+            return {}
+        try:
+            v = json.loads(self.body.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            raise ApiError(400, "bad_json", "The request body is not valid JSON.")
+        if not isinstance(v, dict):
+            raise ApiError(400, "bad_json", "Expected a JSON object.")
+        return v
+
+
+@dataclass
+class Raw:
+    status: int
+    body: bytes
+    content_type: str
+    headers: dict = field(default_factory=dict)
+
+
+ROUTES: list = []
+
+
+def route(method: str, pattern: str, role: str | None = "any"):
+    """role: None = public, 'any' = signed in, or 'volunteer' / 'operator' / 'admin'."""
+    rx = re.compile("^" + re.sub(r"\{(\w+)\}", r"(?P<\1>[A-Za-z0-9_\-]+)", pattern) + "$")
+
+    def deco(fn):
+        ROUTES.append((method, rx, fn, role))
+        return fn
+    return deco
+
+
+def dispatch(app, ctx: Ctx):
+    match_path = False
+    for method, rx, fn, role in ROUTES:
+        m = rx.match(ctx.path)
+        if not m:
+            continue
+        match_path = True
+        if method != ctx.method:
+            continue
+        if ctx.method not in ("GET", "HEAD") and ctx.headers.get("x-requested-with") != "WarmRoute":
+            raise ApiError(403, "csrf", "Missing X-Requested-With header.")
+        if role is not None:
+            if ctx.user is None:
+                raise ApiError(401, "signed_out", "Please sign in.")
+            if role != "any" and ctx.user["role"] != role:
+                raise ApiError(403, "forbidden", "Your account cannot do this.")
+        return fn(app, ctx, **m.groupdict())
+    if match_path:
+        raise ApiError(405, "method_not_allowed", "Method not allowed.")
+    raise ApiError(404, "not_found", "No such API endpoint.")
+
+
+def load_user(app, ctx: Ctx) -> None:
+    with app.db.read() as tx:
+        ctx.user = auth.session_user(tx, ctx.token)
+
+
+def _me(app, ctx):
+    with app.db.read() as tx:
+        u = tx.one("SELECT * FROM users WHERE id = ?", (ctx.user["id"],))
+        out = accounts.user_view(u)
+        if u["shelter_id"]:
+            s = tx.one("SELECT id, name FROM shelters WHERE id = ?", (u["shelter_id"],))
+            out["shelter"] = {"id": s["id"], "name": s["name"]}
+        out["unread"] = tx.one("SELECT COUNT(*) AS n FROM notifications WHERE user_id = ? AND read_at IS NULL",
+                               (u["id"],))["n"]
+    return out
+
+
+def _session_cookie(app, token: str | None) -> str:
+    secure = "; Secure" if app.s.cookie_secure else ""
+    if token is None:
+        return f"{COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0{secure}"
+    return f"{COOKIE}={token}; Path=/; HttpOnly; SameSite=Lax; Max-Age={app.s.session_days * 86400}{secure}"
+
+
+# ---------------------------------------------------------------- public
+@route("GET", "/api/config", None)
+def config(app, ctx):
+    return 200, {"version": __version__, "routing": {"provider": app.router.name, "available": app.router.available,
+                                                    "reason": getattr(app.router, "reason", None)},
+                 "transportRadiusKm": app.s.transport_radius_km, "operatorTimeoutS": app.s.operator_timeout_s,
+                 "photoMaxBytes": app.s.photo_max_bytes, "sourceUrl": app.s.dusib_url,
+                 "tiles": {"url": app.s.tile_url, "attribution": app.s.tile_attribution}}
+
+
+@route("GET", "/api/health", None)
+def health(app, ctx):
+    with app.db.read() as tx:
+        tx.one("SELECT 1")
+    return 200, {"ok": True, "version": __version__, "startedAt": app.started_at}
+
+
+@route("GET", "/api/public/summary", None)
+def public_summary(app, ctx):
+    with app.db.read() as tx:
+        src, avs = V.availability_for(tx, app.s)
+        shelters = tx.one("SELECT COUNT(*) AS n, SUM(lat IS NOT NULL) AS located FROM shelters WHERE active = 1")
+        ops = tx.one("SELECT COUNT(*) AS n FROM users WHERE role = 'operator' AND status = 'active'")["n"]
+        done = tx.one("SELECT COUNT(*) AS n FROM requests WHERE phase = 'COMPLETED'")["n"]
+        tonight = tx.one("SELECT COUNT(*) AS n FROM requests WHERE night = ?", (util.night_key(),))["n"]
+    vals = list(avs.values())
+    reported = [a for a in vals if a["reportedFree"] is not None]
+    return 200, {
+        "source": src, "shelters": shelters["n"], "located": shelters["located"] or 0, "sheltersWithOperator": ops,
+        "reportedFreeBeds": sum(max(0, a["reportedFree"]) for a in reported) if reported else None,
+        "sheltersWithFreeBeds": sum(1 for a in vals if a["status"] == "available"),
+        "sheltersFull": sum(1 for a in vals if a["status"] == "full"),
+        "sheltersUnknown": sum(1 for a in vals if a["status"] == "unknown"),
+        "rescuesCompleted": done, "requestsTonight": tonight,
+    }
+
+
+@route("GET", "/api/shelters", None)
+def shelters(app, ctx):
+    with app.db.read() as tx:
+        src, avs = V.availability_for(tx, app.s)
+        ops = {r["shelter_id"] for r in tx.all("SELECT shelter_id FROM users WHERE role = 'operator' AND status = 'active'")}
+        rows = tx.all("SELECT * FROM shelters WHERE active = 1 ORDER BY id")
+        return 200, {"source": src, "shelters": [V.shelter_view(s, avs.get(s["id"]), s["id"] in ops) for s in rows]}
+
+
+# ---------------------------------------------------------------- auth
+@route("POST", "/api/auth/register", None)
+def register(app, ctx):
+    body = ctx.json()
+    with app.db.tx() as tx:
+        u = accounts.register_volunteer(tx, app.s, body)
+        ctx.token = auth.create_session(tx, u["id"], app.s.session_days)
+    ctx.set_cookies.append(_session_cookie(app, ctx.token))
+    ctx.user = u
+    return 201, _me(app, ctx)
+
+
+@route("POST", "/api/auth/login", None)
+def login(app, ctx):
+    body = ctx.json()
+    phone = auth.normalize_phone(body.get("phone"))
+    keys = (f"p:{phone}", f"ip:{ctx.ip}")
+    app.limiter.check(*keys)
+    with app.db.tx() as tx:
+        u = tx.one("SELECT * FROM users WHERE phone = ?", (phone,))
+        if u is None or not auth.verify_password(body.get("password") or "", u["password_hash"]):
+            app.limiter.fail(*keys)
+            raise ApiError(401, "bad_credentials", "Wrong phone number or password.")
+        if u["status"] != "active":
+            raise ApiError(403, "suspended" if u["status"] == "suspended" else "not_set_up",
+                           "This account is suspended." if u["status"] == "suspended"
+                           else "Finish setting up this account with the invite link first.")
+        ctx.token = auth.create_session(tx, u["id"], app.s.session_days)
+    app.limiter.clear(f"p:{phone}")
+    ctx.set_cookies.append(_session_cookie(app, ctx.token))
+    ctx.user = u
+    return 200, _me(app, ctx)
+
+
+@route("POST", "/api/auth/logout", "any")
+def logout(app, ctx):
+    with app.db.tx() as tx:
+        auth.end_session(tx, ctx.token)
+    ctx.set_cookies.append(_session_cookie(app, None))
+    return 200, {"ok": True}
+
+
+@route("GET", "/api/setup/{token}", None)
+def setup_info(app, ctx, token):
+    with app.db.read() as tx:
+        inv = auth.find_invite(tx, token)
+        if inv["purpose"] == "bootstrap":
+            return 200, {"purpose": "bootstrap"}
+        u = tx.one("SELECT * FROM users WHERE id = ?", (inv["user_id"],))
+        s = tx.one("SELECT id, name FROM shelters WHERE id = ?", (u["shelter_id"],)) if u["shelter_id"] else None
+        return 200, {"purpose": inv["purpose"], "name": u["name"], "role": u["role"],
+                     "phone": u["phone"][-4:].rjust(10, "•"), "shelter": dict(s) if s else None}
+
+
+@route("POST", "/api/setup/{token}", None)
+def setup_complete(app, ctx, token):
+    body = ctx.json()
+    with app.db.tx() as tx:
+        u = accounts.complete_setup(tx, app.s, token, body)
+        ctx.token = auth.create_session(tx, u["id"], app.s.session_days)
+    ctx.set_cookies.append(_session_cookie(app, ctx.token))
+    ctx.user = u
+    return 200, _me(app, ctx)
+
+
+@route("GET", "/api/me", "any")
+def me(app, ctx):
+    return 200, _me(app, ctx)
+
+
+@route("PATCH", "/api/me", "any")
+def me_update(app, ctx):
+    body = ctx.json()
+    with app.db.tx() as tx:
+        accounts.update_profile(tx, ctx.user, body)
+    load_user(app, ctx)
+    return 200, _me(app, ctx)
+
+
+@route("POST", "/api/me/password", "any")
+def me_password(app, ctx):
+    body = ctx.json()
+    if not auth.verify_password(body.get("current") or "", ctx.user["password_hash"]):
+        raise ApiError(400, "bad_password", "Your current password is not correct.")
+    auth.check_password_strength(body.get("new"))
+    with app.db.tx() as tx:
+        tx.q("UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?",
+             (auth.hash_password(body["new"], app.s.pbkdf2_iterations), util.iso(), ctx.user["id"]))
+        auth.end_all_sessions(tx, ctx.user["id"])
+        ctx.token = auth.create_session(tx, ctx.user["id"], app.s.session_days)
+    ctx.set_cookies.append(_session_cookie(app, ctx.token))
+    return 200, {"ok": True}
+
+
+@route("POST", "/api/me/location", "volunteer")
+def me_location(app, ctx):
+    with app.db.tx() as tx:
+        return 200, accounts.set_live_location(tx, ctx.user, ctx.json())
+
+
+# ---------------------------------------------------------------- notifications
+@route("GET", "/api/notifications", "any")
+def notifications(app, ctx):
+    after = int(ctx.query.get("after", ["0"])[0] or 0)
+    with app.db.read() as tx:
+        rows = tx.all("""SELECT * FROM notifications WHERE user_id = ? AND id > ? ORDER BY id DESC LIMIT 50""",
+                      (ctx.user["id"], after))
+    return 200, {"notifications": [{"id": r["id"], "requestId": r["request_id"], "kind": r["kind"], "title": r["title"],
+                                    "body": r["body"], "createdAt": r["created_at"], "readAt": r["read_at"]} for r in rows]}
+
+
+@route("POST", "/api/notifications/read", "any")
+def notifications_read(app, ctx):
+    with app.db.tx() as tx:
+        tx.q("UPDATE notifications SET read_at = ? WHERE user_id = ? AND read_at IS NULL", (util.iso(), ctx.user["id"]))
+    return 200, {"ok": True}
+
+
+# ---------------------------------------------------------------- requests
+@route("POST", "/api/uploads", "volunteer")
+def upload(app, ctx):
+    with app.db.tx() as tx:
+        return 201, app.photos.save(tx, ctx.user["id"], ctx.body, ctx.headers.get("content-type"))
+
+
+@route("POST", "/api/requests", "volunteer")
+def create_request(app, ctx):
+    rid = app.service.create_request(ctx.user, ctx.json())
+    return 201, _request(app, ctx, rid)
+
+
+def _request(app, ctx, rid):
+    with app.db.read() as tx:
+        row = tx.one("SELECT * FROM requests WHERE id = ?", (rid,))
+        if row is None:
+            raise ApiError(404, "not_found", "No such request.")
+        v = V.request_view(tx, app.s, ctx.user, row)
+    if v is None:
+        raise ApiError(403, "forbidden", "You are not involved in this request.")
+    return v
+
+
+@route("GET", "/api/requests", "any")
+def list_requests(app, ctx):
+    scope = ctx.query.get("scope", ["mine"])[0]
+    with app.db.read() as tx:
+        return 200, {"requests": V.list_for(tx, app.s, ctx.user, scope)}
+
+
+@route("GET", "/api/requests/{rid}", "any")
+def get_request(app, ctx, rid):
+    return 200, _request(app, ctx, rid)
+
+
+@route("GET", "/api/requests/{rid}/photo", "any")
+def get_photo(app, ctx, rid):
+    with app.db.read() as tx:
+        row = tx.one("SELECT * FROM requests WHERE id = ?", (rid,))
+        if row is None:
+            raise ApiError(404, "not_found", "No such request.")
+        r = _req(row)
+        if V.access(tx, ctx.user, r) != "full":
+            raise ApiError(403, "forbidden", "Only people handling this request can see its photo.")
+        if not r.get("photo_id"):
+            raise ApiError(404, "no_photo", "This request has no photo.")
+        if not V.can_see_photo(tx, ctx.user, r):
+            raise ApiError(403, "forbidden", "Only people handling this request can see its photo.")
+        ph = tx.one("SELECT * FROM photos WHERE id = ? AND deleted_at IS NULL", (r["photo_id"],))
+    if ph is None:
+        raise ApiError(410, "photo_gone", "The photo was deleted under the retention policy.")
+    return Raw(200, app.photos.read(ph["id"]), ph["content_type"],
+               {"Cache-Control": "private, no-store", "Content-Disposition": "inline"})
+
+
+def _act(app, ctx, rid, fn, *args):
+    fn(ctx.user, rid, *args)
+    return 200, _request(app, ctx, rid)
+
+
+@route("POST", "/api/requests/{rid}/decision", "operator")
+def decision(app, ctx, rid):
+    b = ctx.json()
+    return _act(app, ctx, rid, app.service.decide, b.get("decision"), b.get("reason"), b.get("note"))
+
+
+@route("POST", "/api/requests/{rid}/withdraw", "operator")
+def withdraw(app, ctx, rid):
+    b = ctx.json()
+    return _act(app, ctx, rid, app.service.withdraw, b.get("reason"), b.get("note"))
+
+
+@route("POST", "/api/requests/{rid}/complete", "any")
+def complete(app, ctx, rid):
+    return _act(app, ctx, rid, app.service.complete, ctx.json().get("note"))
+
+
+@route("POST", "/api/requests/{rid}/transport", "any")
+def transport(app, ctx, rid):
+    return _act(app, ctx, rid, app.service.set_transport, ctx.json().get("mode"))
+
+
+@route("POST", "/api/requests/{rid}/transport/claim", "volunteer")
+def claim(app, ctx, rid):
+    return _act(app, ctx, rid, app.service.claim)
+
+
+@route("POST", "/api/requests/{rid}/transport/release", "volunteer")
+def release(app, ctx, rid):
+    return _act(app, ctx, rid, app.service.release)
+
+
+@route("POST", "/api/requests/{rid}/transport/rebroadcast", "any")
+def rebroadcast(app, ctx, rid):
+    n = app.service.rebroadcast(ctx.user, rid, ctx.json().get("radiusKm"))
+    return 200, {"notified": n, "request": _request(app, ctx, rid)}
+
+
+@route("POST", "/api/requests/{rid}/start", "volunteer")
+def start(app, ctx, rid):
+    return _act(app, ctx, rid, app.service.start)
+
+
+@route("POST", "/api/requests/{rid}/location", "volunteer")
+def location(app, ctx, rid):
+    return 200, app.service.update_location(ctx.user, rid, ctx.json())
+
+
+@route("POST", "/api/requests/{rid}/reroute", "any")
+def reroute(app, ctx, rid):
+    return _act(app, ctx, rid, app.service.reroute_from_here)
+
+
+@route("POST", "/api/requests/{rid}/arrived", "volunteer")
+def arrived(app, ctx, rid):
+    return _act(app, ctx, rid, app.service.arrive)
+
+
+@route("POST", "/api/requests/{rid}/cancel", "any")
+def cancel(app, ctx, rid):
+    b = ctx.json()
+    return _act(app, ctx, rid, app.service.cancel, b.get("reason"), b.get("note"))
+
+
+@route("POST", "/api/requests/{rid}/retry", "admin")
+def retry(app, ctx, rid):
+    return _act(app, ctx, rid, app.service.admin_retry, ctx.json().get("shelterId"))
+
+
+# ---------------------------------------------------------------- operator
+@route("GET", "/api/operator/shelter", "operator")
+def operator_shelter(app, ctx):
+    sid = ctx.user["shelter_id"]
+    with app.db.read() as tx:
+        s = tx.one("SELECT * FROM shelters WHERE id = ?", (sid,))
+        src, avs = V.availability_for(tx, app.s, [sid])
+        history = tx.all("SELECT night, night_count, day_count, capacity FROM shelter_reports WHERE shelter_id = ? "
+                         "ORDER BY night DESC LIMIT 7", (sid,))
+    return 200, {"shelter": V.shelter_view(s, avs.get(sid), True), "source": src,
+                 "recentNights": [dict(h) for h in history]}
+
+
+# ---------------------------------------------------------------- admin
+@route("GET", "/api/admin/users", "admin")
+def admin_users(app, ctx):
+    role = ctx.query.get("role", [None])[0]
+    with app.db.read() as tx:
+        rows = tx.all("SELECT * FROM users" + (" WHERE role = ?" if role else "") + " ORDER BY role, name",
+                      (role,) if role else ())
+        names = {r["id"]: r["name"] for r in tx.all("SELECT id, name FROM shelters")}
+    out = []
+    for u in rows:
+        v = accounts.user_view(u)
+        if u["shelter_id"]:
+            v["shelterName"] = names.get(u["shelter_id"])
+        out.append(v)
+    return 200, {"users": out}
+
+
+@route("POST", "/api/admin/operators", "admin")
+def admin_create_operator(app, ctx):
+    with app.db.tx() as tx:
+        return 201, accounts.create_operator(tx, app.s, ctx.user, ctx.json(), ctx.base_url)
+
+
+@route("POST", "/api/admin/admins", "admin")
+def admin_create_admin(app, ctx):
+    with app.db.tx() as tx:
+        return 201, accounts.create_admin(tx, app.s, ctx.user, ctx.json(), ctx.base_url)
+
+
+@route("POST", "/api/admin/users/{uid}/reassign", "admin")
+def admin_reassign(app, ctx, uid):
+    with app.db.tx() as tx:
+        accounts.reassign_operator(tx, ctx.user, uid, (ctx.json().get("shelterId") or "").strip())
+    return 200, {"ok": True}
+
+
+@route("POST", "/api/admin/users/{uid}/status", "admin")
+def admin_status(app, ctx, uid):
+    with app.db.tx() as tx:
+        accounts.set_status(tx, ctx.user, uid, ctx.json().get("status"))
+    return 200, {"ok": True}
+
+
+@route("POST", "/api/admin/users/{uid}/invite", "admin")
+def admin_invite(app, ctx, uid):
+    with app.db.tx() as tx:
+        return 200, accounts.reset_link(tx, app.s, ctx.user, uid, ctx.base_url)
+
+
+@route("PATCH", "/api/admin/shelters/{sid}", "admin")
+def admin_shelter(app, ctx, sid):
+    b = ctx.json()
+    with app.db.tx() as tx:
+        s = tx.one("SELECT * FROM shelters WHERE id = ?", (sid,))
+        if not s:
+            raise ApiError(404, "not_found", "No such shelter.")
+        if "lat" in b or "lng" in b:
+            if not util.valid_latlng(b.get("lat"), b.get("lng")) or not util.in_delhi_region(float(b["lat"]), float(b["lng"])):
+                raise ApiError(400, "bad_location", "Give a map location inside Delhi.")
+            tx.q("UPDATE shelters SET lat = ?, lng = ?, location_source = 'admin', updated_at = ? WHERE id = ?",
+                 (round(float(b["lat"]), 6), round(float(b["lng"]), 6), util.iso(), sid))
+        if "active" in b:
+            tx.q("UPDATE shelters SET active = ?, updated_at = ? WHERE id = ?", (1 if b["active"] else 0, util.iso(), sid))
+        accounts._audit(tx, ctx.user, "shelter_updated", f"Shelter NS {sid} updated", {"shelterId": sid, **b})
+    return 200, {"ok": True}
+
+
+@route("GET", "/api/admin/source", "admin")
+def admin_source(app, ctx):
+    with app.db.read() as tx:
+        from .availability import source_state
+        log = tx.all("SELECT at, message FROM events WHERE request_id IS NULL AND type = 'source_refreshed' "
+                     "ORDER BY id DESC LIMIT 10")
+        return 200, {"source": source_state(tx, app.s), "recent": [dict(r) for r in log]}
+
+
+@route("POST", "/api/admin/source/refresh", "admin")
+def admin_refresh(app, ctx):
+    return 200, app.refresh_source()
+
+
+@route("GET", "/api/admin/audit", "admin")
+def admin_audit(app, ctx):
+    with app.db.read() as tx:
+        rows = tx.all("""SELECT e.at, e.type, e.message, e.request_id, e.actor_role, u.name AS actor FROM events e
+                         LEFT JOIN users u ON u.id = e.actor_id ORDER BY e.id DESC LIMIT 200""")
+    return 200, {"events": [dict(r) for r in rows]}

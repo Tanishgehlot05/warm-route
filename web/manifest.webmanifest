@@ -1,0 +1,10 @@
+{
+  "name": "WarmRoute",
+  "short_name": "WarmRoute",
+  "description": "Winter night-shelter rescue and transport coordination for Delhi",
+  "start_url": "/app",
+  "display": "standalone",
+  "background_color": "#17212f",
+  "theme_color": "#17212f",
+  "icons": [{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

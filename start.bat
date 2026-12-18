@@ -1,5 +1,5 @@
 @echo off
-rem Rain Basera: run locally on Windows. Double-click this file.
+rem WarmRoute: run locally on Windows. Double-click this file.
 rem Needs only Python 3.10 or newer. Nothing else is installed.
 cd /d "%~dp0"
 set "PY=python"
@@ -11,5 +11,5 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
-%PY% local\devserver.py --open %*
+%PY% run.py --open %*
 pause
