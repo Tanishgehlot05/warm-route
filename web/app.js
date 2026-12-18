@@ -72,7 +72,7 @@
   function busy(btn, on) {
     if (!btn) return;
     btn.disabled = on;
-    if (on) { btn.dataset.label = btn.textContent; btn.textContent = "Working…"; }
+    if (on) { btn.dataset.label = btn.textContent; btn.textContent = btn.dataset.busyText || "Please wait…"; }
     else if (btn.dataset.label) btn.textContent = btn.dataset.label;
   }
 
@@ -153,7 +153,7 @@
       if (!S.me) return;
       await loadNotes(false);
       if (S.view && S.view.refresh) S.view.refresh();
-    }, 20000);
+    }, window.WRDemo ? 2000 : 20000);  // demo frames have no live stream, so they poll quickly
   }
 
   async function loadNotes(initial) {
@@ -893,6 +893,7 @@
         err.innerHTML = '<div class="error">Confirm the person agreed to the photo, or remove it.</div>'; return;
       }
       const btn = $("#send", v);
+      btn.dataset.busyText = "Submitting request…";
       await act(btn, async () => {
         let photoId = null;
         if (st.photo) photoId = (await api("POST", "/api/uploads", st.photo, "image/jpeg")).photoId;
@@ -902,6 +903,7 @@
           pickup, party, notes: f.get("notes"), transport: f.get("transport") || undefined,
           photoId: photoId || undefined, photoConsent: photoId ? true : undefined,
         });
+        sessionStorage.setItem("wr-submitted", r.id);
         go("#/r/" + r.id);
       });
     };
@@ -1168,8 +1170,13 @@
           '<div id="below"></div>';
       }
       const head = $("#head", root);
-      const headHtml = '<p class="work-label">Rescue status</p><h1 class="rescue-title">' + plate(r.status) + '</h1>' +
-        '<p class="explain">' + explain(r) + "</p>" + chips(r) + progressRail(r);
+      if (sessionStorage.getItem("wr-submitted") === r.id) { st.justSent = true; sessionStorage.removeItem("wr-submitted"); }
+      const justSent = !!st.justSent;
+      const headHtml = (justSent ? '<div class="submitted" role="status"><strong>Request submitted</strong><span>' +
+          (r.destination ? esc(r.destination.shelter.name) + " has been asked for a bed." : "WarmRoute is asking the nearest shelter now.") +
+          " This page updates by itself; you will also get a notification at each step.</span></div>" : "") +
+        '<p class="work-label">Rescue status</p><h1 class="rescue-title">' + plate(r.status) + '</h1>' +
+        '<p class="explain">' + explain(r) + "</p>" + chips(r) + tracker(r);
       if (st.headHtml !== headHtml || isNew) {
         head.innerHTML = headHtml;
         st.headHtml = headHtml;
@@ -1186,17 +1193,44 @@
       tickCountdowns();
     }
 
-    function progressRail(r) {
-      if (r.access === "offer" || ["CANCELLED", "ESCALATED"].includes(r.status)) return "";
-      const idx = r.status === "COMPLETED" ? 3 : r.phase === "ARRIVED" || r.status === "ARRIVED" ? 3 :
-        r.status !== "REROUTING" && (r.phase === "IN_TRANSIT" || r.destinationConfirmed || (r.destination && r.destination.confirmed)) ? 2 : 1;
-      const names = ["Pickup reported", "Bed confirmation", "Ride", "Handover"];
-      return '<ol class="rescue-rail" aria-label="Rescue progress">' + names.map((name, i) => {
-        const done = i < idx || r.status === "COMPLETED";
-        return '<li' + (!done && i === idx ? ' aria-current="step"' : '') + (done ? ' class="done"' : '') +
-          '><span aria-hidden="true">' + (done ? "✓" : "0" + (i + 1)) + '</span>' + name +
-          (done ? '<span class="visually-hidden"> complete</span>' : '') + '</li>';
-      }).join("") + "</ol>";
+    // How far the rescue has got: every stage with a tick and its time, and a percentage.
+    function tracker(r) {
+      if (r.access === "offer") return "";
+      const evAt = (...types) => { const e = (r.events || []).find((x) => types.includes(x.type)); return e ? e.at : null; };
+      const done = r.status === "COMPLETED";
+      const inTransit = ["IN_TRANSIT", "ARRIVED"].includes(r.phase) || done;
+      const arrived = r.phase === "ARRIVED" || r.status === "ARRIVED" || done;
+      const confirmed = !!(r.destination && r.destination.confirmed) || inTransit;
+      const asked = (r.attempts || []).length > 0 || confirmed;
+      const declined = (r.attempts || []).filter((a) => ["rejected", "timeout", "withdrawn"].includes(a.decision)).length;
+      const self = r.transportState === "SELF";
+      const driverOk = ["SELF", "ASSIGNED"].includes(r.transportState) || inTransit;
+      const dest = r.destination ? r.destination.shelter.name : "";
+      const steps = [
+        { name: "Request submitted", ok: true, at: r.createdAt, detail: esc(r.partyText || "") },
+        { name: "Shelter asked", ok: asked, at: evAt("shelter_asked"),
+          detail: asked ? (declined ? esc(declined) + " declined, now asking " + esc(dest) : esc(dest)) : "Finding the nearest shelter" },
+        { name: "Bed confirmed", ok: confirmed, at: evAt("shelter_accepted"), detail: confirmed ? esc(dest) : "Waiting for the shelter’s answer" },
+        { name: self ? "Helper is taking them" : "Driver assigned", ok: driverOk, at: evAt("transport_assigned", "transport_self"),
+          detail: driverOk ? (self ? "You or the helper" : esc(r.transport && r.transport.driver ? r.transport.driver.name + (r.transport.driver.vehicle ? " (" + r.transport.driver.vehicle + ")" : "") : "A volunteer"))
+            : (r.transportState === "REQUIRED" ? "Asking volunteers nearby" : "Choose who takes them") },
+        { name: "On the way", ok: inTransit, at: evAt("trip_started"), detail: inTransit ? "To " + esc(dest) : "" },
+        { name: "Arrived at the shelter", ok: arrived, at: evAt("arrived"), detail: "" },
+        { name: "Safely inside", ok: done, at: evAt("completed"), detail: done ? "Handover confirmed" : "" },
+      ];
+      if (["CANCELLED", "ESCALATED"].includes(r.status)) {
+        return '<div class="tracker stopped"><p class="tracker-head"><strong>' + (r.status === "CANCELLED" ? "Rescue cancelled" : "Needs an administrator") + "</strong></p></div>";
+      }
+      const n = steps.filter((s) => s.ok).length;
+      const pct = Math.round((n / steps.length) * 100);
+      const cur = steps.findIndex((s) => !s.ok);
+      return '<div class="tracker" role="group" aria-label="Rescue progress">' +
+        '<p class="tracker-head"><strong>' + pct + "% complete</strong><span>" + n + " of " + steps.length + " stages done</span></p>" +
+        '<div class="tracker-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '"><span style="width:' + pct + '%"></span></div>' +
+        '<ol class="tracker-steps">' + steps.map((s, i) =>
+          '<li class="' + (s.ok ? "ok" : i === cur ? "now" : "") + '"' + (i === cur ? ' aria-current="step"' : "") + '><span class="dot" aria-hidden="true">' + (s.ok ? "✓" : "") + "</span>" +
+          '<div><strong>' + esc(s.name) + "</strong>" + (s.at && s.ok ? ' <time>' + esc(M.fmtTime(s.at)) + "</time>" : "") +
+          (s.detail ? "<small>" + s.detail + "</small>" : "") + "</div></li>").join("") + "</ol></div>";
     }
 
     function chips(r) {
@@ -1221,7 +1255,7 @@
       const parts = [];
       const acts = actionsHtml(r);
       if (acts) parts.push('<div class="panel actions">' + acts + "</div>");
-      if (r.routingNote) parts.push('<div class="panel"><div class="notice">' + esc(r.routingNote) + "</div></div>");
+      if (r.routingNote && !(r.allowed && r.allowed.directions)) parts.push('<div class="panel"><div class="notice">' + esc(r.routingNote) + "</div></div>");
       const d = r.destination;
       if (d) {
         const s = d.shelter, at = d.attempt || {};

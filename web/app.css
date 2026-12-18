@@ -441,3 +441,27 @@ body[data-role="operator"] .panel {background:var(--wr-surface);border:1px solid
 .nav-foot {display:flex;flex-wrap:wrap;justify-content:space-between;gap:.5rem;margin:.7rem 0 0;}
 .service-app .nav .nav-foot a {color:#a9c8ff;font-weight:600;}
 .nav .hint {color:#a9c8ff;}
+
+/* "Request submitted" and the progress tracker on the rescue page. */
+.submitted {display:flex;flex-direction:column;gap:.15rem;margin:0 0 1rem;padding:.85rem 1rem;border-radius:10px;background:var(--wr-success-bg);color:var(--wr-success-text);border-left:5px solid currentColor;}
+.submitted strong {font-size:1.25rem;}
+.tracker {margin:1.1rem 0 .4rem;padding:1rem 1.1rem;border:1px solid var(--wr-rule);border-radius:12px;background:var(--wr-surface);}
+.tracker.stopped {border-color:var(--wr-error-text);}
+.tracker-head {display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:.3rem 1rem;margin:0 0 .5rem;}
+.tracker-head strong {font-size:1.35rem;color:var(--wr-ink);}
+.tracker-head span {color:var(--wr-muted);}
+.tracker-bar {height:10px;border-radius:999px;background:var(--wr-hover);overflow:hidden;}
+.tracker-bar span {display:block;height:100%;border-radius:inherit;background:var(--wr-success-text);}
+@media (prefers-reduced-motion:no-preference) {.tracker-bar span {transition:width .6s ease;}}
+.tracker-steps {list-style:none;margin:.9rem 0 0;padding:0;}
+.tracker-steps li {position:relative;display:flex;gap:.75rem;padding:0 0 .8rem;color:var(--wr-muted);}
+.tracker-steps li:not(:last-child)::after {content:"";position:absolute;left:.72rem;top:1.6rem;bottom:.1rem;width:2px;background:var(--wr-rule);}
+.tracker-steps li.ok:not(:last-child)::after {background:var(--wr-success-text);}
+.tracker-steps .dot {flex:none;display:grid;place-items:center;width:1.5rem;height:1.5rem;border-radius:50%;border:2px solid var(--wr-rule);background:var(--wr-surface);font-size:.8rem;font-weight:700;}
+.tracker-steps li.ok .dot {background:var(--wr-success-text);border-color:var(--wr-success-text);color:var(--wr-surface);}
+.tracker-steps li.now .dot {border-color:var(--wr-action);box-shadow:0 0 0 4px var(--wr-hover);}
+.tracker-steps li.ok strong, .tracker-steps li.now strong {color:var(--wr-ink);}
+.tracker-steps time {color:var(--wr-muted);font-size:.9rem;margin-left:.3rem;}
+.tracker-steps small {display:block;font-size:.92rem;overflow-wrap:anywhere;}
+@media (prefers-reduced-motion:no-preference) {.tracker-steps li.now .dot {animation:tracker-pulse 1.6s ease-in-out infinite;}}
+@keyframes tracker-pulse {50% {box-shadow:0 0 0 8px transparent;}}

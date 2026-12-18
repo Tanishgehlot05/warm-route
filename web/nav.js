@@ -203,6 +203,7 @@
         bind();
         return;
       }
+      const wasOpen = !!(st.el.querySelector(".nav-steps") && st.el.querySelector(".nav-steps").open);
       const pr = progress();
       const next = pr.next;
       let nextHtml;
@@ -221,7 +222,7 @@
         '<p class="nav-sum"><b>' + esc(fmtDist(pr.leftM) === "Now" ? Math.round(pr.leftM) + " m" : fmtDist(pr.leftM)) + "</b> left · <b>" + esc(fmtDur(pr.leftS)) +
           "</b> · arrive about " + esc(clock(pr.leftS)) + (d.estimate ? " <span class=\"nav-est\">estimate</span>" : "") + "</p>" +
         (d.note ? '<p class="hint nav-note">' + esc(d.note) + "</p>" : "") +
-        '<details class="nav-steps"><summary>All ' + d.steps.length + " steps</summary><ol>" + allSteps + "</ol></details>" +
+        '<details class="nav-steps"' + (wasOpen ? " open" : "") + '><summary>All ' + d.steps.length + " steps</summary><ol>" + allSteps + "</ol></details>" +
         '<p class="nav-foot"><a href="' + esc(d.googleMapsUrl) + '" target="_blank" rel="noopener">Open in Google Maps</a>' +
           '<span class="hint">' + esc({ "google-routes": "Route: Google Maps", openstreetmap: "Route: OpenStreetMap", estimate: "No routing service reached" }[d.provider] || "") + "</span></p>";
       bind();

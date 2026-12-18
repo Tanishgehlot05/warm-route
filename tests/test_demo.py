@@ -54,7 +54,9 @@ class DemoMode(unittest.TestCase):
         self.assertEqual(vol.ok("POST", f"/api/requests/{rid}/arrived")["status"], "ARRIVED")
         op2.ok("POST", f"/api/requests/{rid}/complete")
 
+        epoch = demo.state(self.app)["epoch"]
         demo.reset(self.app)
+        self.assertEqual(demo.state(self.app)["epoch"], epoch + 1)  # every frame starts again
         with self.app.db.read() as tx:
             self.assertEqual(tx.one("SELECT COUNT(*) AS n FROM requests")["n"], 0)
 

@@ -32,7 +32,8 @@
     btn.disabled = true; btn.textContent = "Resetting…";
     try {
       await fetch("/api/demo/reset", { method: "POST", headers: { "X-Requested-With": "WarmRoute", "Content-Type": "application/json" }, body: "{}" });
-      frames().forEach((f) => { f.src = f.getAttribute("src").split("#")[0] + "#/"; });
+      // A new query string forces a real reload; changing only the #hash would keep the old screen.
+      frames().forEach((f) => { f.src = f.getAttribute("src").split("?")[0] + "?demo=" + f.dataset.who + "&r=" + Date.now() + "#/"; });
       await refresh();
     } finally {
       btn.disabled = false; btn.textContent = "Reset demo";
