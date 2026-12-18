@@ -78,8 +78,13 @@ def main(argv=None) -> int:
         if scheme == "http":
             print("    (phones only share GPS over HTTPS; see docs/DEPLOYMENT.md)")
     print(f"  Road routing:       {'Google Routes API' if app.router.available else 'NOT CONFIGURED: set GOOGLE_MAPS_API_KEY in .env'}")
-    print(f"  Official data:      {'refreshing every %d min from DUSIB' % s.dusib_refresh_minutes if s.dusib_enabled else 'refresh disabled'}")
+    data_line = ("replaying a saved DUSIB report (demo)" if s.demo_mode else
+                 "refreshing every %d min from DUSIB" % s.dusib_refresh_minutes if s.dusib_enabled else "refresh disabled")
+    print(f"  Official data:      {data_line}")
     print(f"  Data folder:        {s.data_dir}")
+    if s.demo_mode:
+        print(f"\n  DEMO MODE: open {local}/demo  (Helper, Volunteer and Shelter operator side by side)")
+        print("  Simulated people and locations; DUSIB's real report for one night is replayed.")
     token = app.bootstrap_token()
     if token:
         print(f"\n  FIRST RUN: create the first administrator account with this one-time link:\n"

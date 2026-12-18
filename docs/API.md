@@ -75,3 +75,15 @@ Errors look like `{"error": "code", "message": "Human readable"}` with an HTTP s
 | GET | `/api/stream` | Server-Sent Events, signed in. Event data: `{"type":"notification", "notification":{…}}`, `{"type":"request","id","version"}` (refetch it), `{"type":"shelters"}` (availability changed). Keep-alive every 20 s. |
 | GET | `/api/notifications?after=` | catch up after being offline |
 | POST | `/api/notifications/read` | mark all read |
+
+## Demo mode only (`DEMO_MODE=true`)
+
+These return 404 unless demo mode is on.
+
+| Method | Path | Body | Returns |
+|---|---|---|---|
+| POST | `/api/demo/session` | `{"who": "helper" \| "volunteer" \| "operator" \| "operator:<NS code>"}` | `{"token", "userId"}`. A frame sends the token as `X-WarmRoute-Session` (or `?session=` on `/api/stream`). Plain `operator` means the shelter being asked now. |
+| POST | `/api/demo/reset` | `{}` | deletes every rescue, notification and photo; keeps the accounts and shelter data |
+| GET | `/api/demo/state` | | the pickup, the volunteer's start, the shelter being asked, the replayed night and the demo passwords |
+
+`GET /api/config` also carries `demo` (the same state) when demo mode is on, and `source.replay` is true in shelter data.

@@ -85,6 +85,7 @@ class Settings:
     tile_url: str = "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
     tile_attribution: str = "&copy; OpenStreetMap contributors"
 
+    demo_mode: bool = False                   # DEMO_MODE=true: seeded cast, replayed DUSIB night, /demo page
     trust_proxy: bool = False                 # behind a load balancer: read X-Forwarded-For / -Proto
     background_jobs: bool = True
     extra: dict = field(default_factory=dict)
@@ -117,6 +118,9 @@ class Settings:
         s.tile_url = os.environ.get("TILE_URL") or s.tile_url
         s.tile_attribution = os.environ.get("TILE_ATTRIBUTION") or s.tile_attribution
         s.trust_proxy = _bool("TRUST_PROXY", s.trust_proxy)
+        s.demo_mode = _bool("DEMO_MODE", s.demo_mode)
+        if s.demo_mode and "OPERATOR_TIMEOUT_SECONDS" not in os.environ:
+            s.operator_timeout_s = 90  # a shelter that does not answer is skipped quickly in a demo
         s.operator_timeout_s = max(60, s.operator_timeout_s)
         s.transport_radius_km = min(15.0, max(0.5, s.transport_radius_km))
         return s

@@ -330,11 +330,11 @@
 
   // ------------------------------------------------------------------ profiles
   // Three public profiles share one volunteer account type: a Helper reports people;
-  // a Volunteer / Coordinator also drives them (transport switched on). DUSIB staff
+  // a Volunteer also drives them (transport switched on). DUSIB staff
   // sign in as Administrator. Each profile gets its own colours and home page.
   const PROFILES = {
     helper: { label: "Helper", line: "You report people who need shelter" },
-    driver: { label: "Volunteer / Coordinator", line: "You drive people to a confirmed bed" },
+    driver: { label: "Volunteer", line: "You drive people to a confirmed bed" },
     operator: { label: "Shelter operator", line: "You answer bed requests for your shelter" },
     admin: { label: "Administrator", line: "DUSIB: operators, shelters and escalations" },
   };
@@ -433,9 +433,9 @@
     helper: { tab: "Helper", title: "Helper sign in",
       lead: "Report someone who needs shelter tonight and follow the rescue live.",
       foot: 'New here? <a href="#/register/helper">Create a helper account</a>.' },
-    driver: { tab: "Volunteer / Coordinator", title: "Volunteer / Coordinator sign in",
-      lead: "Get alerts for people near you who need a ride, navigate to them and drive them to a confirmed bed. For volunteers and for coordinators named by DUSIB or a shelter.",
-      foot: 'New here? <a href="#/register/driver">Create a volunteer / coordinator account</a>.' },
+    driver: { tab: "Volunteer", title: "Volunteer sign in",
+      lead: "Get alerts for people near you who need a ride, navigate to them and drive them to a confirmed bed.",
+      foot: 'New here? <a href="#/register/driver">Create a volunteer account</a>.' },
     operator: { tab: "Shelter operator", title: "Shelter operator sign in",
       lead: "Answer bed requests for your shelter, watch drivers arrive and confirm each handover.",
       foot: 'No operator account yet? <a href="#/operator-access">Request operator access for your shelter</a>. A DUSIB administrator checks every request before you can sign in. If an administrator sent you a set-up link, open that link instead.' },
@@ -458,7 +458,7 @@
       '<label class="field"><span>Password</span><input type="password" name="password" autocomplete="current-password" required></label>' +
       '<div id="err"></div><button class="btn btn-primary btn-block">Sign in</button></form>' +
       '<p class="switch">' + r.foot + "</p>" +
-      (role === "admin" ? "" : '<p class="switch admin-link">DUSIB staff? <a href="#/login/admin">Administrator sign in</a></p>') + "</div>");
+      "</div>");
     $("#f", v).onsubmit = async (ev) => {
       ev.preventDefault();
       const f = new FormData(ev.target);
@@ -466,11 +466,11 @@
         let me = await api("POST", "/api/auth/login", { phone: f.get("phone"), password: f.get("password") });
         const want = role === "helper" || role === "driver" ? "volunteer" : role;
         if (me.role === "volunteer" && role === "driver" && !me.transportOptIn) {
-          // A helper signing in as a volunteer / coordinator switches driving on.
+          // A helper signing in as a volunteer switches driving on.
           me = await api("PATCH", "/api/me", { transportOptIn: true });
           toast("Driving switched on", "You will hear about people within " + ((S.cfg && S.cfg.transportRadiusKm) || 3) + " km who need a ride. Switch it off in Profile.");
         } else if (me.role === "volunteer" && role === "helper" && me.transportOptIn) {
-          toast("Signed in as a volunteer / coordinator", "Driving is on for this account. To only report people, switch driving off in Profile.");
+          toast("Signed in as a volunteer", "Driving is on for this account. To only report people, switch driving off in Profile.");
         } else if (me.role !== want) {
           const name = PROFILES[profileOf(me)].label.toLowerCase();
           toast("Signed in as " + (/^[aeiou]/.test(name) ? "an " : "a ") + name, "This number belongs to that account, so you are seeing its pages.");
@@ -531,10 +531,10 @@
     const km = esc((S.cfg && S.cfg.transportRadiusKm) || 3);
     const v = setView('<div class="auth"><nav class="role-switch two" aria-label="Account type">' +
       '<a href="#/register/helper"' + (driver ? "" : ' aria-current="page"') + ">Helper</a>" +
-      '<a href="#/register/driver"' + (driver ? ' aria-current="page"' : "") + ">Volunteer / Coordinator</a></nav>" +
-      "<h1>" + (driver ? "Become a volunteer / coordinator" : "Become a helper") + "</h1>" +
-      '<p class="lead">' + (driver ? "Drive people from the pavement to a bed a shelter has confirmed. You get an alert, with directions, when someone within " + km + " km needs a ride. Coordinators named by DUSIB or a shelter use this account too."
-        : "Report someone who needs shelter. WarmRoute asks the nearest shelter, and either you take them or a volunteer / coordinator does.") + "</p>" +
+      '<a href="#/register/driver"' + (driver ? ' aria-current="page"' : "") + ">Volunteer</a></nav>" +
+      "<h1>" + (driver ? "Become a volunteer" : "Become a helper") + "</h1>" +
+      '<p class="lead">' + (driver ? "Drive people from the pavement to a bed a shelter has confirmed. You get an alert, with directions, when someone within " + km + " km needs a ride."
+        : "Report someone who needs shelter. WarmRoute asks the nearest shelter, and either you take them or a volunteer does.") + "</p>" +
       '<form class="form" id="f">' +
       '<label class="field"><span>Your name</span><input type="text" name="name" autocomplete="name" required minlength="2" maxlength="80"></label>' +
       '<label class="field"><span>Mobile number</span><input type="tel" name="phone" autocomplete="tel" inputmode="tel" required placeholder="10-digit number"></label>' +
@@ -599,7 +599,7 @@
   function viewDriverHome() {
     const me = S.me;
     const km = esc(S.cfg.transportRadiusKm);
-    const v = setView('<section class="role-hero driver-hero"><div><p class="role-kicker">Volunteer / Coordinator</p><h1 class="page-title">Ready to drive</h1>' +
+    const v = setView('<section class="role-hero driver-hero"><div><p class="role-kicker">Volunteer</p><h1 class="page-title">Ready to drive</h1>' +
       '<p class="lead">When someone within ' + km + ' km needs a ride to a shelter, it appears here and on your phone. Accept it, follow the directions to the pickup, and drive them to the bed the operator confirmed.</p></div>' +
       '<div class="driver-status" id="dstatus"></div></section>' +
       '<div id="alerts"></div>' +
@@ -638,7 +638,7 @@
   function viewHelperHome() {
     const me = S.me;
     const v = setView('<section class="role-hero helper-hero"><div><p class="role-kicker">Helper</p><h1 class="page-title">Seen someone out in the cold?</h1>' +
-      '<p class="lead">Mark where they are. WarmRoute asks the nearest shelter, and you or a volunteer / coordinator takes them once a bed is confirmed.</p>' +
+      '<p class="lead">Mark where they are. WarmRoute asks the nearest shelter, and you or a volunteer takes them once a bed is confirmed.</p>' +
       '<p class="hint">If someone is unconscious, injured or in danger, call <a href="tel:112">112</a> first.</p></div>' +
       '<a class="btn btn-primary btn-big shift-action" href="#/new">Report someone who needs shelter</a></section>' +
       '<div id="alerts"></div>' +
@@ -660,8 +660,8 @@
     };
     const helper = $("#helper", v);
     if (!me.transportOptIn) {
-      helper.innerHTML = '<h2 class="section-title">Can you also drive?</h2><p class="hint">Become a volunteer / coordinator to hear about people within ' +
-        esc(S.cfg.transportRadiusKm) + ' km of you who need a ride to a shelter.</p><button class="btn" id="optin">Switch to volunteer / coordinator</button>';
+      helper.innerHTML = '<h2 class="section-title">Can you also drive?</h2><p class="hint">Become a volunteer to hear about people within ' +
+        esc(S.cfg.transportRadiusKm) + ' km of you who need a ride to a shelter.</p><button class="btn" id="optin">Switch to volunteer</button>';
       $("#optin", v).onclick = (ev) => act(ev.target, async () => {
         S.me = await api("PATCH", "/api/me", { transportOptIn: true });
         drawChrome();
@@ -723,7 +723,7 @@
   // ------------------------------------------------------------------ new rescue
   function viewNew() {
     if (S.me.role !== "volunteer") {
-      setView('<h1 class="page-title">Report someone</h1><p class="lead">Reports are made from helper and volunteer / coordinator accounts. Shelter operators and administrators act on them.</p>');
+      setView('<h1 class="page-title">Report someone</h1><p class="lead">Reports are made from helper and volunteer accounts. Shelter operators and administrators act on them.</p>');
       return null;
     }
     const v = setView('<div class="request-intro"><h1 class="page-title">Request shelter</h1><p class="lead">Mark the pickup point and tell the shelter who needs space.</p></div>' +
@@ -749,7 +749,7 @@
       '<label class="field"><span>Notes for the shelter (optional)</span><textarea name="notes" maxlength="500" placeholder="Landmark, what they are wearing, any health concern"></textarea></label>' +
       '<fieldset><legend><span class="form-index" aria-hidden="true">03</span> Transport</legend><div class="radios">' +
       '<label class="radio"><input type="radio" name="transport" value="self" checked><span>I will take them<small>You drive or walk them to the shelter.</small></span></label>' +
-      '<label class="radio"><input type="radio" name="transport" value="help"><span>I can’t transport them<small>Volunteers / coordinators with vehicles within ' + esc(S.cfg.transportRadiusKm) + ' km are asked. The first to accept drives.</small></span></label>' +
+      '<label class="radio"><input type="radio" name="transport" value="help"><span>I can’t transport them<small>Volunteers with vehicles within ' + esc(S.cfg.transportRadiusKm) + ' km are asked. The first to accept drives.</small></span></label>' +
       '<label class="radio"><input type="radio" name="transport" value=""><span>Decide later<small>The shelter is asked now; choose transport once it answers.</small></span></label>' +
       "</div></fieldset>" +
       '<div id="err"></div><div class="sticky-submit"><button class="btn btn-primary btn-block big-cta" id="send">Send to the nearest shelter</button></div>' +
@@ -998,6 +998,11 @@
 
     function explain(r) {
       const me = S.me;
+      if (r.access === "offer") {
+        return esc(r.partyText) + " need" + (r.partySize === 1 ? "s" : "") + " a ride, about " + esc(M.fmtDist(r.distanceM)) + " from you. " +
+          (r.destinationConfirmed ? "A shelter has confirmed a bed." : "A shelter is being asked now.") +
+          " The exact pickup point and the shelter are shown once you accept.";
+      }
       const d = r.destination, name = d ? esc(d.shelter.name) : "";
       const isOp = me.role === "operator";
       const lastNo = (r.attempts || []).filter((a) => ["rejected", "withdrawn", "timeout"].includes(a.decision)).slice(-1)[0];
@@ -1009,7 +1014,7 @@
           return "Asked " + name + (d.attempt ? ", " + esc(M.fmtDist(d.attempt.distanceM)) + (d.attempt.durationS ? " / " + esc(M.fmtDur(d.attempt.durationS)) + " by road" : "") : "") +
             ". If the operator doesn’t answer in time, the next shelter is asked automatically.";
         case "TRANSPORT_REQUIRED":
-          return "Asking volunteers / coordinators with vehicles within " + esc(r.transport.radiusKm) + " km." +
+          return "Asking volunteers with vehicles within " + esc(r.transport.radiusKm) + " km." +
             (r.transport.offers ? " " + esc(r.transport.offers.open) + " notified so far." : "") + (d ? " " + name + (d.confirmed ? " has confirmed a bed." : " is being asked meanwhile.") : "");
         case "TRANSPORT_ASSIGNED": return "Bed confirmed at " + name + ". " + esc(r.transport.driver ? r.transport.driver.name : "The driver") + " is driving.";
         case "SHELTER_ACCEPTED": return "Bed confirmed at " + name + ". Start the trip when you set off; your location is shared with the shelter until you arrive.";
@@ -1196,7 +1201,7 @@
       if (r.access === "offer") {
         return '<div class="panel"><h3>' + esc(r.partyText) + '</h3><dl class="kv"><dt>Distance</dt><dd>' + esc(M.fmtDist(r.distanceM)) + " from you</dd>" +
           "<dt>Reported</dt><dd>" + esc(M.ago(r.createdAt)) + "</dd><dt>Shelter</dt><dd>" + (r.destinationConfirmed ? "Bed confirmed" : "Being confirmed") + "</dd></dl></div>" +
-          '<div class="panel actions">' + (actionsHtml(r) || '<p class="hint">' + (r.offer && r.offer.outcome === "fulfilled" ? "Another volunteer / coordinator is driving. Thank you." : "This request no longer needs a driver.") + "</p>") + "</div>";
+          '<div class="panel actions">' + (actionsHtml(r) || '<p class="hint">' + (r.offer && r.offer.outcome === "fulfilled" ? "Another volunteer is driving. Thank you." : "This request no longer needs a driver.") + "</p>") + "</div>";
       }
       const parts = [];
       const acts = actionsHtml(r);
@@ -1257,7 +1262,7 @@
     const v = setView('<p class="role-kicker">' + esc(PROFILES[profileOf(me)].label) + '</p><h1 class="page-title">Profile</h1>' +
       '<form class="form" id="pf"><label class="field"><span>Name</span><input type="text" name="name" value="' + esc(me.name) + '" required minlength="2"></label>' +
       '<p class="hint">Mobile: ' + esc(me.phone) + (me.role === "operator" && me.shelter ? "<br>Operator of " + esc(me.shelter.name) + " (NS " + esc(me.shelter.id) + "). Only a DUSIB administrator can change your shelter." : "") + "</p>" +
-      (isVol ? '<label class="check"><input type="checkbox" name="optin"' + (me.transportOptIn ? " checked" : "") + '><span>I am a volunteer / coordinator: I can drive people to shelters<br><small class="hint">Get alerts for people within ' + esc(S.cfg.transportRadiusKm) + " km who need a ride. Switch off to be a helper who only reports.</small></span></label>" +
+      (isVol ? '<label class="check"><input type="checkbox" name="optin"' + (me.transportOptIn ? " checked" : "") + '><span>I am a volunteer: I can drive people to shelters<br><small class="hint">Get alerts for people within ' + esc(S.cfg.transportRadiusKm) + " km who need a ride. Switch off to be a helper who only reports.</small></span></label>" +
         '<label class="field"><span>Vehicle</span><input type="text" name="vehicle" maxlength="60" value="' + esc(me.vehicle || "") + '"></label>' : "") +
       '<button class="btn btn-primary">Save</button></form>' +
       (isVol && me.transportOptIn ? '<h2 class="section-title">Where you usually are</h2><p class="hint">Used to tell you about nearby rescues when your live location isn’t on. Tap the map to set it.</p>' +
@@ -1533,11 +1538,11 @@
   }
 
   function adminUsers() {
-    const v = setView('<h1 class="page-title">Helpers and volunteers / coordinators</h1><div class="tablewrap"><table class="data" id="tbl"></table></div>');
+    const v = setView('<h1 class="page-title">Helpers and volunteers</h1><div class="tablewrap"><table class="data" id="tbl"></table></div>');
     const draw = async () => {
       const out = await api("GET", "/api/admin/users?role=volunteer");
       $("#tbl", v).innerHTML = "<tr><th>Name</th><th>Mobile</th><th>Profile</th><th>Joined</th><th>Status</th><th></th></tr>" + (out.users.length ? out.users.map((u) =>
-        "<tr><td>" + esc(u.name) + "</td><td>" + esc(u.phone) + "</td><td>" + (u.transportOptIn ? "Volunteer / Coordinator" + (u.vehicle ? " (" + esc(u.vehicle) + ")" : "") : "Helper") + "</td><td>" + esc(M.fmtTime(u.createdAt)) + "</td><td>" +
+        "<tr><td>" + esc(u.name) + "</td><td>" + esc(u.phone) + "</td><td>" + (u.transportOptIn ? "Volunteer" + (u.vehicle ? " (" + esc(u.vehicle) + ")" : "") : "Helper") + "</td><td>" + esc(M.fmtTime(u.createdAt)) + "</td><td>" +
         esc(u.status) + '</td><td><button class="btn btn-ghost" data-u="' + esc(u.id) + '" data-s="' + (u.status === "suspended" ? "active" : "suspended") + '">' +
         (u.status === "suspended" ? "Reactivate" : "Suspend") + "</button></td></tr>").join("") : '<tr><td colspan="6" class="empty">No helpers or drivers yet.</td></tr>');
       $$("[data-u]", v).forEach((b) => b.onclick = async () => { if (await act(b, () => api("POST", "/api/admin/users/" + b.dataset.u + "/status", { status: b.dataset.s }))) draw(); });
@@ -1572,6 +1577,7 @@
   }
 
   async function boot() {
+    if (window.WRDemo && window.WRDemo.ready) { try { await window.WRDemo.ready; } catch (e) { /* the ribbon says why */ } }
     wireChrome();
     try { S.cfg = await api("GET", "/api/config"); } catch (e) { S.cfg = { transportRadiusKm: 3, photoMaxBytes: 6 * 1024 * 1024 }; }
     try {

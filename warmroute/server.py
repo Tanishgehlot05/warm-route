@@ -22,7 +22,7 @@ from .notify import hub
 
 log = logging.getLogger("warmroute.http")
 WEB = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "web")
-PAGES = {"/": "index.html", "/app": "app.html", "/privacy": "privacy.html"}
+PAGES = {"/": "index.html", "/app": "app.html", "/privacy": "privacy.html", "/demo": "demo.html"}
 JSON_LIMIT = 64 * 1024
 mimetypes.add_type("text/javascript", ".js")
 mimetypes.add_type("image/webp", ".webp")
@@ -37,9 +37,10 @@ def _origin_of(url: str) -> str:
 
 def make_handler(app):
     tiles = _origin_of(app.s.tile_url)
+    ancestors = "'self'" if app.s.demo_mode else "'none'"  # the /demo page frames the app
     csp = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
            f"img-src 'self' data: blob: {tiles}; connect-src 'self'; font-src 'self'; "
-           "frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'")
+           f"frame-ancestors {ancestors}; base-uri 'none'; form-action 'self'; object-src 'none'")
 
     class Handler(BaseHTTPRequestHandler):
         server_version = "WarmRoute"
@@ -53,7 +54,7 @@ def make_handler(app):
         def _common_headers(self):
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Referrer-Policy", "same-origin")
-            self.send_header("X-Frame-Options", "DENY")
+            self.send_header("X-Frame-Options", "SAMEORIGIN" if app.s.demo_mode else "DENY")
             self.send_header("Permissions-Policy", "geolocation=(self), camera=(self), microphone=()")
             if app.s.cookie_secure:
                 self.send_header("Strict-Transport-Security", "max-age=31536000")
@@ -89,6 +90,11 @@ def make_handler(app):
             return f"{scheme}://{self.headers.get('Host') or 'localhost'}"
 
         def _token(self) -> str | None:
+            if app.s.demo_mode:
+                # Demo frames share one browser, so each keeps its own session in memory and sends it here.
+                t = self.headers.get("X-WarmRoute-Session") or parse_qs(urlsplit(self.path).query).get("session", [None])[0]
+                if t:
+                    return t
             raw = self.headers.get("Cookie")
             if not raw:
                 return None
@@ -190,6 +196,8 @@ def make_handler(app):
                 hub.unsubscribe(uid, q)
 
         def _static(self, path):
+            if path.rstrip("/") in ("/demo", "/demo.html") and not app.s.demo_mode:
+                return self._send(404, b"Demo mode is off. Start the server with DEMO_MODE=true.", "text/plain; charset=utf-8")
             name = PAGES.get(path.rstrip("/") or "/", path.lstrip("/"))
             full = os.path.realpath(os.path.join(WEB, name))
             if not full.startswith(os.path.realpath(WEB) + os.sep) or not os.path.isfile(full):

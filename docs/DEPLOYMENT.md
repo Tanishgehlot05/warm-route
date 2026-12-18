@@ -18,7 +18,7 @@ cp .env.example .env    # set GOOGLE_MAPS_API_KEY, PUBLIC_URL, TRUST_PROXY=true
 python3 run.py --host 127.0.0.1 --port 8080
 ```
 
-Run it under systemd (`Restart=always`) and put nginx or Caddy in front for HTTPS. The first start prints the one-time coordinator setup link to the log. If it is lost, restart: a new link is printed whenever no coordinator exists yet.
+Run it under systemd (`Restart=always`) and put nginx or Caddy in front for HTTPS. The first start prints the one-time administrator setup link to the log. If it is lost, restart: a new link is printed whenever no administrator exists yet.
 
 Example nginx location for the stream:
 
@@ -62,7 +62,7 @@ A later, scaled-out version would move storage to Amazon RDS for PostgreSQL, pho
 
 ## Operating notes
 
-- **Coordinators:** invite one operator per participating shelter (Operators screen), and set missing shelter locations (Shelters screen) before the night shift.
+- **Administrators:** invite one operator per participating shelter (Operators screen), and set missing shelter locations (Shelters screen) before the night shift.
 - **Operators** should keep the dashboard open and allow notifications. Unanswered requests move on after 5 minutes.
 - **The DUSIB data screen** shows whether bed counts are current. When it is stale, shelters are still asked in order of distance, and no free-bed numbers are shown.
 - **Audit log:** every account change, decision and rescue event is recorded with time and actor.

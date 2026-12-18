@@ -1,0 +1,42 @@
+/* /demo: night-blue stage, each phone framed in its profile colour. */
+* { box-sizing: border-box; }
+body.demo-page { margin: 0; min-height: 100vh; background: var(--night-deep); color: var(--fog);
+  font-family: "Anek Latin", system-ui, sans-serif; font-stretch: 92%; }
+.demo-top { display: grid; grid-template-columns: auto 1fr auto; gap: 1.5rem; align-items: center;
+  padding: 1rem 1.5rem; background: var(--night); border-bottom: 1px solid var(--haze-2); }
+.demo-top .brand { display: flex; align-items: center; gap: .5rem; color: var(--fog); text-decoration: none; font-weight: 700; font-size: 1.15rem; }
+.demo-top .brand-mark { width: 30px; height: 30px; }
+.demo-title h1 { margin: 0; font-size: 1.45rem; font-weight: 700; font-stretch: 82%; letter-spacing: -.01em; }
+.demo-title p { margin: .15rem 0 0; color: var(--mist); max-width: 75ch; }
+.demo-actions { display: flex; gap: .6rem; }
+.demo-btn { font: inherit; font-weight: 600; padding: .5rem 1rem; border-radius: 6px; border: 1px solid var(--sodium);
+  background: var(--sodium); color: #2a1a00; cursor: pointer; text-decoration: none; white-space: nowrap; }
+.demo-btn.ghost { background: transparent; color: var(--fog); border-color: var(--line); }
+.demo-btn:disabled { opacity: .6; cursor: progress; }
+.demo-btn:focus-visible, .demo-col-head a:focus-visible, .demo-top .brand:focus-visible { outline: 3px solid var(--frost); outline-offset: 2px; }
+
+.demo-steps { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 1rem; margin: 0; padding: .9rem 1.5rem;
+  list-style: none; counter-reset: step; border-bottom: 1px solid var(--haze); font-size: .9rem; line-height: 1.35; color: var(--mist); }
+.demo-steps li { counter-increment: step; position: relative; padding-left: 2rem; }
+.demo-steps li::before { content: counter(step); position: absolute; left: 0; top: 0; display: grid; place-items: center; width: 1.45rem; height: 1.45rem;
+  border-radius: 50%; background: var(--haze-2); color: var(--fog); font-weight: 700; font-size: .8rem; }
+.demo-steps strong { color: var(--fog); font-weight: 600; }
+
+.demo-grid { display: grid; grid-template-columns: repeat(3, minmax(320px, 1fr)); gap: 1.25rem; padding: 1.25rem 1.5rem 1.5rem; }
+.demo-col { --role: #9a4a0c; display: flex; flex-direction: column; min-width: 0; }
+.demo-col.volunteer { --role: #0e6b58; }
+.demo-col.operator { --role: #35438a; }
+.demo-col-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .75rem; padding: .55rem .9rem;
+  background: var(--role); color: #fff; border-radius: 10px 10px 0 0; }
+.demo-col-head h2 { margin: 0; font-size: 1.1rem; font-weight: 700; }
+.demo-col-head span { opacity: .9; font-size: .9rem; flex: 1; }
+.demo-col-head a { color: #fff; font-size: .8rem; }
+.demo-col iframe { width: 100%; height: calc(100vh - 240px); min-height: 560px; border: 3px solid var(--role); border-top: 0;
+  border-radius: 0 0 10px 10px; background: var(--wr-page); }
+
+@media (max-width: 1100px) {
+  .demo-top { grid-template-columns: 1fr; }
+  .demo-steps { grid-template-columns: 1fr; }
+  .demo-grid { grid-template-columns: 1fr; }
+  .demo-col iframe { height: 720px; }
+}

@@ -29,6 +29,7 @@ Everything updates live for everyone involved (Server-Sent Events, with polling 
 - [Run it](#run-it)
 - [Configuration](#configuration)
 - [Roles and first-time setup](#roles-and-first-time-setup)
+- [Demo mode](#demo-mode)
 - [How the official data is used](#how-the-official-data-is-used)
 - [Architecture](#architecture)
 - [Testing](#testing)
@@ -71,16 +72,40 @@ Copy `.env.example` to `.env`. The important settings:
 | Role | Who | Can |
 |---|---|---|
 | Helper | anyone, self sign-up with a mobile number | report people who need shelter, follow their rescues, take the person to the shelter themselves or ask for a driver |
-| Volunteer / Coordinator | volunteers with a vehicle, and coordinators named by DUSIB or a shelter (same account type as a helper, with driving switched on) | everything a helper can do, plus get alerts for people within 3 km who need a ride, navigate to the pickup and drive them to the confirmed bed |
+| Volunteer | people with a vehicle who drive (same account type as a helper, with driving switched on) | everything a helper can do, plus get alerts for people within 3 km who need a ride, navigate to the pickup and drive them to the confirmed bed |
 | Shelter operator | one per shelter: shelter staff request access and an administrator approves, or an administrator invites them | see and answer requests for **their shelter only**, watch the driver approach, confirm handover |
-| Administrator | DUSIB staff | approve and invite operators, invite administrators, move or suspend accounts, fix shelter map locations, watch the data feed, act on escalated rescues, read the audit log |
+| Administrator | DUSIB staff (not offered on the public site; sign in at `/app#/login/admin`) | approve and invite operators, invite administrators, move or suspend accounts, fix shelter map locations, watch the data feed, act on escalated rescues, read the audit log |
 
 1. Open the one-time setup link from the console and create the first administrator account.
 2. Shelter staff open **Sign in → Shelter operator → Request operator access**, pick their shelter and choose a password. An administrator sees the request under **Operators → Access requests** and approves or declines it; once approved, the operator signs in with that number and password. A pending request grants nothing and does not hold the shelter.
    Alternatively, in **Operators**, add an operator for a shelter yourself. Each gets a one-time link (valid 72 h) to set a password. An operator stays bound to that shelter until an administrator moves them; the database enforces one operator per shelter.
 3. In **Shelters**, set the map location of any shelter that lacks one (183 of the 369 shelters in the shipped list have coordinates, taken from DUSIB's own shelter pages). Only shelters with a location and an operator receive requests.
 
-There are no built-in demo accounts or demo data. Everything is created through the app.
+The public site offers three sign-ins: **Helper**, **Volunteer** and **Shelter operator**. There are no built-in demo accounts or demo data unless you switch on demo mode.
+
+## Demo mode
+
+For judges, testers outside Delhi and screen recordings, one computer can play every role:
+
+```
+DEMO_MODE=true python run.py
+```
+
+(On Windows: `set DEMO_MODE=true` then `python run.py`, or put `DEMO_MODE=true` in `.env`.) Then open http://localhost:8080/demo. It shows the Helper, the Volunteer and the Shelter operator side by side, each signed in on its own:
+
+1. The helper reports a man at Kashmere Gate ISBT and picks "I can't transport them".
+2. The nearest shelter's operator and the volunteer (about 1 km away) are alerted at the same moment.
+3. The operator declines; WarmRoute asks the next nearest shelter, and the operator frame becomes that shelter's operator.
+4. The operator accepts; the volunteer claims the ride, starts the trip and presses **Simulate the drive**.
+5. The volunteer arrives and the operator confirms the handover. **Reset demo** clears every rescue.
+
+What is real and what is simulated:
+
+- **Real:** the shelters, their map locations and DUSIB's own occupancy count. Demo mode replays a saved copy of the official report (`warmroute/demo_data/dusib_snapshot.html`, read from delhishelterboard.in; it holds no staff names or phone numbers) instead of reading it live, and every screen names the night it is from.
+- **Simulated:** the people, their phones' GPS and the drive (a straight line, so the drive works without a Google key). Every demo frame carries a yellow "Demo" ribbon.
+- Demo accounts: helper 9000000101 / `demo-helper`, volunteer 9000000102 / `demo-volunteer`, and an operator for every shelter within 4 km of the pickup (password `demo-operator`). An operator that does not answer is skipped after 90 seconds.
+
+Never switch demo mode on for a real deployment: it lets anyone sign in as the demo accounts, and `/demo` and `/api/demo/*` exist only while it is on.
 
 ## How the official data is used
 
