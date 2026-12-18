@@ -19,21 +19,26 @@ So the "nearest shelter" answer can be correct on the map and still useless for 
 
 Source: [DUSIB Night Shelter Occupancy Report](https://www.delhishelterboard.in/occupancy-report/), 1–17 Dec 2026.
 
-## Try it in two minutes (no AWS account)
+## Run it on your computer (no AWS account, no sign-up)
 
-```bash
-pip install -r local/requirements.txt
-```
+You need **Python 3.10 or newer** ([download](https://www.python.org/downloads/); on Windows tick *Add python.exe to PATH*).
 
-```bash
-python local/devserver.py
-```
+| Your computer | Do this |
+|---|---|
+| Windows | Double-click **`start.bat`** |
+| Mac / Linux | Open a terminal in this folder and run `./start.sh` |
 
-Open http://localhost:8080 in two browser windows:
+The first start sets things up (about a minute). Then the browser opens at **http://localhost:8080**, and the terminal prints an **"On your phone"** address. Open that on any phone on the same Wi-Fi to use a second screen. Stop it with `Ctrl+C`. Each start is a fresh demo night.
 
-1. **Coordinator** tab → **Two volunteers, last spaces**. One family gets the last 3 spaces. The other is sent to the next suitable shelter automatically.
-2. **Shelter operator** tab → answer the waiting group: *Can receive*, *We are full*, *Can't take this group*, or *Call me first*.
-3. **Volunteer** tab → pick *Delhi Gate*, add 1 man, 1 woman and 1 child, then *Find shelters*. Each suggestion explains itself.
+**Try the demo in two minutes**
+
+1. **Coordinator** tab, then **Two volunteers, last spaces**. Two families ask for the last 3 spaces at the same moment.
+2. **Shelter operator** tab, pick **114 Jama Masjid-IV**, then **Can receive this group**. Pick **113 Jama Masjid (iii) Family** and accept the other one. One family got the last spaces and the other was sent on automatically.
+3. **Volunteer** tab: pick *Delhi Gate*, add 1 man, 1 woman and 1 child, then **Find shelters**. Every suggestion explains itself. Then **Ask shelters to confirm** and answer from the operator tab: try **We are full** and watch it move to the next shelter.
+
+Port 8080 busy? Run `./start.sh --port 8090` (or `start.bat --port 8090`).
+
+**How it runs locally:** the same code as the AWS version. DynamoDB is emulated in memory with [moto](https://github.com/getmoto/moto), using the same transactions and conditions. The Step Functions handoff is mirrored by a small thread runner (`backend/rainbasera/local_orchestrator.py`), so no AWS account is needed.
 
 ## What it does
 

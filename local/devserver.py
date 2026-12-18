@@ -1,7 +1,11 @@
-"""Run Rain Basera on your laptop, no AWS account needed.
+"""Run Rain Basera on your computer, no AWS account needed.
 
-    pip install -r local/requirements.txt
-    python local/devserver.py            # then open http://localhost:8080
+    Windows:      double-click start.bat
+    Mac / Linux:  ./start.sh
+    By hand:      pip install -r local/requirements.txt && python local/devserver.py
+
+Then open http://localhost:8080. Phones on the same Wi-Fi can use the
+"On your phone" address it prints.
 
 DynamoDB runs in-process (moto, same transactions and conditions as AWS),
 and the handoff steps run in a thread that mirrors the Step Functions
@@ -47,8 +51,12 @@ class Handler(SimpleHTTPRequestHandler):
         super().__init__(*a, directory=WEB, **kw)
 
     def log_message(self, fmt, *args):
-        if "/api/" in (args[0] if args else "") and "GET" not in (args[0] if args else ""):
-            sys.stderr.write("%s\n" % (fmt % args))
+        pass  # keep the terminal readable; errors still print
+
+    def end_headers(self):
+        if not self.path.startswith("/api/"):
+            self.send_header("cache-control", "no-cache")
+        super().end_headers()
 
     def _api(self, method):
         from handlers import app
@@ -72,8 +80,31 @@ class Handler(SimpleHTTPRequestHandler):
         return self._api("POST")
 
 
+def lan_ip() -> str | None:
+    """The address other devices on this Wi-Fi can reach (no packets are sent)."""
+    import socket
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.connect(("10.255.255.255", 1))
+        ip = s.getsockname()[0]
+        return None if ip.startswith("127.") else ip
+    except OSError:
+        return None
+    finally:
+        s.close()
+
+
 def main():
-    port = int(os.environ.get("PORT", "8080"))
+    import argparse
+    ap = argparse.ArgumentParser(description="Run Rain Basera locally")
+    ap.add_argument("--port", type=int, default=int(os.environ.get("PORT", "8080")))
+    ap.add_argument("--open", action="store_true", help="open the browser when ready")
+    a = ap.parse_args()
+    port = a.port
+    try:
+        server = ThreadingHTTPServer(("0.0.0.0", port), Handler)
+    except OSError:
+        sys.exit(f"Port {port} is busy. Close the other program or run with --port 8090")
     with mock_aws():
         from handlers import app
         from rainbasera.local_orchestrator import LocalOrchestrator
@@ -85,9 +116,23 @@ def main():
         store = Store("RainBasera", ddb)
         app.deps.store = store
         app.deps.orchestrator = LocalOrchestrator(store)
-        print(json.dumps(app.demo_reset()))
-        print(f"Rain Basera running at http://localhost:{port}  (replay date {os.environ['REPLAY_DATE']})")
-        ThreadingHTTPServer(("0.0.0.0", port), Handler).serve_forever()
+        r = app.demo_reset()
+        ip = lan_ip()
+        print()
+        print("  Rain Basera is running")
+        print(f"  Shelters loaded: {r['loadedShelters']} (DUSIB report, replaying {os.environ['REPLAY_DATE']})")
+        print(f"  On this computer:  http://localhost:{port}")
+        if ip:
+            print(f"  On your phone:     http://{ip}:{port}   (same Wi-Fi)")
+        print("  Stop with Ctrl+C. Everything resets when you restart.")
+        print()
+        if a.open:
+            import webbrowser
+            webbrowser.open(f"http://localhost:{port}")
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            print("Stopped.")
 
 
 if __name__ == "__main__":
