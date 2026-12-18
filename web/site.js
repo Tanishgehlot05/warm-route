@@ -17,7 +17,7 @@
       el.innerHTML = '<span class="warn">Bed numbers are not shown right now.</span> ' + esc(src.staleReason) +
         ". Shelters are still asked in order of driving time, and each operator confirms beds directly.";
     } else {
-      el.innerHTML = "DUSIB counted last night (" + esc(M.fmtNight(src.latestNight)) + "): <strong>" +
+      el.innerHTML = "DUSIB occupancy report (" + esc(M.fmtNight(src.latestNight)) + "): <strong>" +
         sum.sheltersWithFreeBeds + " shelters reported free beds</strong>, " + sum.sheltersFull + " were full or over capacity, " +
         sum.sheltersUnknown + " have no count. Report read " + esc(M.ago(src.lastSuccessAt)) + ".";
     }
@@ -38,26 +38,58 @@
     try {
       const [sum, data] = await Promise.all([getJSON("/api/public/summary"), getJSON("/api/shelters")]);
       tonightLine(sum);
-      const pts = [];
-      data.shelters.forEach((s) => {
-        if (s.lat == null) return;
+      const entries = data.shelters.flatMap((s) => {
+        if (!Number.isFinite(s.lat) || !Number.isFinite(s.lng)) return [];
         const a = s.availability || {};
-        const status = a.status || "unknown";
-        const m = L.marker([s.lat, s.lng], { icon: M.lampIcon(status, status === "available" ? 16 : 12), keyboard: false });
-        let line;
-        if (status === "available") line = a.reason + " (estimate)";
-        else if (status === "full") line = a.reason;
-        else line = a.reason || "No current count";
-        m.bindPopup('<div class="lamp-popup"><strong>' + esc(s.name) + "</strong>NS " + esc(s.id) + " · " + esc(s.capacity) +
-          " beds" + (s.purpose ? " · " + esc(s.purpose) : "") + "<br>" + esc(line) + "</div>");
-        m.addTo(map);
-        pts.push([s.lat, s.lng]);
+        const status = !sum.source.stale && ["available", "full"].includes(a.status) ? a.status : "unknown";
+        const point = [s.lat, s.lng];
+        const marker = L.marker(point, { icon: M.lampIcon(status, status === "available" ? 16 : 12), title: s.name, alt: s.name });
+        const line = status === "available" ? (a.reason || "Beds reported free") + " (estimate)" :
+          status === "full" ? (a.reason || "Reported full") : "No current count";
+        marker.bindPopup('<div class="lamp-popup"><strong>' + esc(s.name) + "</strong>NS " + esc(s.id) + " · " + esc(s.capacity) +
+          " capacity" + (s.purpose ? " · " + esc(s.purpose) : "") + "<br>" + esc(line) + "</div>");
+        return [{ marker, status, point }];
       });
-      if (pts.length) map.fitBounds(pts, { padding: [24, 24], maxZoom: 12 });
+      const buttons = Array.from(document.querySelectorAll("[data-map-status]"));
+      const result = document.getElementById("map-result");
+      const reset = document.getElementById("map-reset");
+      const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+      let active = "all";
+      function refresh(animate) {
+        map.closePopup();
+        const pts = [];
+        for (const {marker, status, point} of entries) {
+          if (active === "all" || active === status) {
+            marker.addTo(map);
+            pts.push(point);
+          } else marker.remove();
+        }
+        for (const button of buttons) button.setAttribute("aria-pressed", String(button.dataset.mapStatus === active));
+        result.textContent = pts.length ? pts.length + (pts.length === 1 ? " shelter on map" : " shelters on map") :
+          "No shelters on the map for this filter.";
+        if (pts.length) map.fitBounds(pts, { padding:[26,26], maxZoom:13, animate:animate && !reduced.matches, duration:.3 });
+      }
+      for (const button of buttons) {
+        button.disabled = false;
+        button.addEventListener("click", () => { active = button.dataset.mapStatus; refresh(true); });
+      }
+      reset.disabled = false;
+      reset.addEventListener("click", () => refresh(true));
+      refresh(false);
     } catch (e) {
-      document.getElementById("tonight-line").textContent = "Shelter data could not be loaded. Try refreshing the page.";
+      document.getElementById("tonight-line").textContent = "Shelter data could not be loaded. Try refreshing, or call the DUSIB shelter helpline at 14461.";
+      document.getElementById("map-result").textContent = "Shelter locations are unavailable right now.";
     }
   }
 
+  function revealLinkedSection() {
+    const target = document.getElementById(location.hash.slice(1));
+    if (target) {
+      const details = target.querySelector(".service-detail");
+      if (details) details.open = true;
+    }
+  }
+  window.addEventListener("hashchange", revealLinkedSection);
+  revealLinkedSection();
   init();
 })();
