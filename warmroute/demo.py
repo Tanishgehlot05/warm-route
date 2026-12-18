@@ -73,9 +73,16 @@ def setup(app) -> dict:
             op_hash = op_hash or auth.hash_password(OPERATOR_PASSWORD, s.pbkdf2_iterations)
             tx.q("""INSERT INTO users(id, name, phone, password_hash, role, status, shelter_id, assigned_at, created_at, updated_at)
                     VALUES (?,?,?,?, 'operator', 'active', ?,?,?,?)""",
-                 (util.new_id("u"), f"Operator, NS {sh['id']}", phone, op_hash, sh["id"], now, now, now))
+                 (util.new_id("u"), OPERATOR_NAMES[i % len(OPERATOR_NAMES)], phone, op_hash, sh["id"], now, now, now))
             made += 1
+        # Older demo databases named operators after their shelter code, which the header already shows.
+        for i, row in enumerate(tx.all("SELECT id FROM users WHERE role = 'operator' AND name LIKE 'Operator, NS %' ORDER BY phone")):
+            tx.q("UPDATE users SET name = ?, updated_at = ? WHERE id = ?", (OPERATOR_NAMES[i % len(OPERATOR_NAMES)], now, row["id"]))
     return {"created": made}
+
+
+# Made-up first names for the demo's shelter operators.
+OPERATOR_NAMES = ("Meena", "Imran", "Kavita", "Suresh", "Farida", "Ravi", "Anjali", "Harpreet", "Joseph", "Lata", "Naveen", "Shabnam")
 
 
 def reset(app) -> None:

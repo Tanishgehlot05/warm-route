@@ -359,7 +359,8 @@
     const prof = profileOf(S.me);
     if (prof) document.body.dataset.role = prof; else delete document.body.dataset.role;
     if (!signedIn) { tabs.hidden = true; return; }
-    $("#who").textContent = S.me.name + (S.me.role === "operator" && S.me.shelter ? " · NS " + S.me.shelter.id : "");
+    $("#who").textContent = S.me.name;
+    $("#who").title = S.me.role === "operator" && S.me.shelter ? "Operator of " + S.me.shelter.name + " (NS " + S.me.shelter.id + ")" : "Your profile";
     const chip = $("#role-chip");
     if (chip) { chip.textContent = PROFILES[prof].label; chip.title = PROFILES[prof].line; }
     let items = [];
@@ -701,12 +702,12 @@
         const s = out.shelter, a = s.availability, src = out.source;
         const nights = out.recentNights.map((n) => "<tr><td>" + esc(M.fmtNight(n.night)) + "</td><td>" + esc(n.night_count == null ? "not reported" : n.night_count) +
           "</td><td>" + esc(n.capacity) + "</td></tr>").join("");
-        $("#shelter", v).innerHTML = '<div class="shelter-head"><div><h1 class="page-title">' + esc(s.name) + '</h1><p class="hint">NS ' + esc(s.id) + " · " +
-          esc(s.type || "") + (s.purpose ? " · for " + esc(s.purpose) : "") + " · " + esc(s.agency || "") + "</p></div>" +
-          '<dl class="figures"><div><dt>Beds</dt><dd>' + esc(s.capacity) + "</dd></div>" +
-          "<div><dt>Latest reported occupancy</dt><dd>" + esc(a.occupancy == null ? "–" : a.occupancy) + "</dd></div>" +
-          "<div><dt>Sent here tonight</dt><dd>" + esc(a.admittedTonight) + "</dd></div>" +
-          "<div><dt>Being asked now</dt><dd>" + esc(a.heldTonight) + "</dd></div></dl></div>" +
+        $("#shelter", v).innerHTML = '<div class="shelter-head"><div><h1 class="page-title">' + esc(s.name) + '</h1><p class="hint">NS ' + esc(s.id) + ", " +
+          esc((s.type || "").toLowerCase()) + (s.purpose ? ", for " + esc(s.purpose) : "") + (s.agency ? ". Run by " + esc(s.agency) : "") + "</p></div>" +
+          '<div class="beds">' + (a.occupancy == null ? '<p class="beds-line">' + esc(s.capacity) + " beds. No count from DUSIB for the latest night.</p>" :
+            '<p class="beds-line"><strong>' + esc(Math.max(0, s.capacity - a.occupancy)) + "</strong> of " + esc(s.capacity) + " beds free by DUSIB’s last count</p>" +
+            '<div class="beds-bar" role="img" aria-label="' + esc(a.occupancy) + " of " + esc(s.capacity) + ' beds used"><span style="width:' + Math.min(100, Math.round(100 * a.occupancy / Math.max(1, s.capacity))) + '%"></span></div>') +
+          '<p class="hint">Sent here tonight through WarmRoute: ' + esc(a.admittedTonight) + ". Being asked now: " + esc(a.heldTonight) + ".</p></div></div>" +
           '<p class="hint">' + (src.stale ? '<span class="warn-text">DUSIB data unverified: ' + esc(src.staleReason) + ".</span>" :
             "DUSIB report for the night of " + esc(M.fmtNight(src.latestNight)) + ", read " + esc(M.ago(src.lastSuccessAt)) + ".") +
           " You decide every admission; the report is only a guide.</p>" +
@@ -737,7 +738,7 @@
     }
     const v = setView('<div class="request-intro"><h1 class="page-title">Request shelter</h1><p class="lead">Mark the pickup point and tell the shelter who needs space.</p></div>' +
       '<form id="f" class="new-grid" novalidate>' +
-      '<div><fieldset><legend><span class="form-index" aria-hidden="true">01</span> Pickup point</legend>' +
+      '<div><fieldset><legend><span class="form-index" aria-hidden="true">1</span> Pickup point</legend>' +
       '<div class="gps-line" id="gps"><span class="gps-dot"></span><span>Finding your location…</span></div>' +
       '<div class="pickmap" id="pickmap"></div>' +
       '<p class="hint">Drag the pin or tap the map to put it exactly where the person is.</p>' +
@@ -747,7 +748,7 @@
       '<button type="button" class="btn btn-ghost" id="retry-gps">Try GPS again</button></details>' +
       "</fieldset></div>" +
       '<div class="form form-wide">' +
-      '<fieldset><legend><span class="form-index" aria-hidden="true">02</span> Who needs shelter?</legend><div class="stepper">' +
+      '<fieldset><legend><span class="form-index" aria-hidden="true">2</span> Who needs shelter?</legend><div class="stepper">' +
       ["men", "women", "children"].map((k) => '<label><span class="label">' + k[0].toUpperCase() + k.slice(1) + '</span><span class="ctl"><button type="button" data-step="-1" data-k="' + k +
         '" aria-label="Fewer ' + k + '">−</button><input type="number" min="0" max="20" name="' + k + '" value="' + (k === "men" ? 1 : 0) +
         '" inputmode="numeric"><button type="button" data-step="1" data-k="' + k + '" aria-label="More ' + k + '">+</button></span></label>').join("") +
@@ -756,7 +757,7 @@
       '<option value="drug-recovery">Needs a drug rehabilitation shelter</option></select></label></fieldset>' +
       '<fieldset><legend>Photo (optional)</legend><div class="photo-box" id="photo"></div></fieldset>' +
       '<label class="field"><span>Notes for the shelter (optional)</span><textarea name="notes" maxlength="500" placeholder="Landmark, what they are wearing, any health concern"></textarea></label>' +
-      '<fieldset><legend><span class="form-index" aria-hidden="true">03</span> Transport</legend><div class="radios">' +
+      '<fieldset><legend><span class="form-index" aria-hidden="true">3</span> Transport</legend><div class="radios">' +
       '<label class="radio"><input type="radio" name="transport" value="self" checked><span>I will take them<small>You drive or walk them to the shelter.</small></span></label>' +
       '<label class="radio"><input type="radio" name="transport" value="help"><span>I can’t transport them<small>Volunteers with vehicles within ' + esc(S.cfg.transportRadiusKm) + ' km are asked. The first to accept drives.</small></span></label>' +
       '<label class="radio"><input type="radio" name="transport" value=""><span>Decide later<small>The shelter is asked now; choose transport once it answers.</small></span></label>' +
@@ -1166,7 +1167,7 @@
       }
       const isNew = !$("#rmap", v);
       if (isNew) {
-        root.innerHTML = '<div id="head"></div><section class="nav" id="navbox" aria-label="Directions" hidden></section><div class="req-grid"><div class="reqmap" id="rmap" role="region" aria-label="Map of this rescue"></div><div id="side"></div></div>' +
+        root.innerHTML = '<div id="head"></div><div id="primary"></div><section class="nav" id="navbox" aria-label="Directions" hidden></section><div id="track"></div><div class="req-grid"><div class="reqmap" id="rmap" role="region" aria-label="Map of this rescue"></div><div id="side"></div></div>' +
           '<div id="below"></div>';
       }
       const head = $("#head", root);
@@ -1175,12 +1176,18 @@
       const headHtml = (justSent ? '<div class="submitted" role="status"><strong>Request submitted</strong><span>' +
           (r.destination ? esc(r.destination.shelter.name) + " has been asked for a bed." : "WarmRoute is asking the nearest shelter now.") +
           " This page updates by itself; you will also get a notification at each step.</span></div>" : "") +
-        '<p class="work-label">Rescue status</p><h1 class="rescue-title">' + plate(r.status) + '</h1>' +
-        '<p class="explain">' + explain(r) + "</p>" + chips(r) + tracker(r);
+        '<p class="status-line ' + esc((STATUS[r.status] || ["", ""])[1]) + '"><span class="dot" aria-hidden="true"></span>' + esc((STATUS[r.status] || [r.status])[0]) +
+          (r.tracker && ["OPEN", "IN_TRANSIT"].includes(r.phase) ? '<span class="seen">driver seen ' + esc(M.ago(r.tracker.at)) + "</span>" : "") + "</p>" +
+        '<h1 class="rescue-title">' + esc(headline(r)) + "</h1>" +
+        '<p class="explain">' + explain(r) + "</p>";
       if (st.headHtml !== headHtml || isNew) {
         head.innerHTML = headHtml;
         st.headHtml = headHtml;
       }
+      const acts = actionsHtml(r);
+      $("#primary", root).innerHTML = acts ? '<div class="primary-actions">' + acts + "</div>" :
+        (r.access === "offer" ? '<p class="hint">' + (r.offer && r.offer.outcome === "fulfilled" ? "Another volunteer is driving. Thank you." : "This request no longer needs a driver.") + "</p>" : "");
+      $("#track", root).innerHTML = tracker(r);
       $("#side", root).innerHTML = side(r);
       $("#below", root).innerHTML = below(r);
       $$("[data-act]", root).forEach((b) => b.onclick = () => doAct(b.dataset.act, b));
@@ -1191,6 +1198,20 @@
       }
       st.nav.sync(r);
       tickCountdowns();
+    }
+
+    // The page's headline says, in words, who this is about and what is true now.
+    function headline(r) {
+      const who = (r.partyText || "Someone").replace(/^./, (c) => c.toUpperCase());
+      const many = (r.partySize || 1) > 1;
+      if (r.status === "COMPLETED") return who + (many ? " are" : " is") + " safely inside";
+      if (r.status === "CANCELLED") return "Rescue cancelled";
+      if (r.phase === "ARRIVED") return who + (many ? " are" : " is") + " at the shelter gate";
+      if (r.phase === "IN_TRANSIT") return who + (many ? " are" : " is") + " on the way to a bed";
+      if (r.access === "offer") return who + (many ? " need" : " needs") + " a ride";
+      const driving = r.transport && r.transport.driver && S.me && r.transport.driver.id === S.me.id;
+      if (driving && r.phase === "OPEN") return "Pick up " + (r.partyText || "them");
+      return who + (many ? " need" : " needs") + " a bed tonight";
     }
 
     // How far the rescue has got: every stage with a tick and its time, and a percentage.
@@ -1229,7 +1250,7 @@
         '<div class="tracker-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '"><span style="width:' + pct + '%"></span></div>' +
         '<ol class="tracker-steps">' + steps.map((s, i) =>
           '<li class="' + (s.ok ? "ok" : i === cur ? "now" : "") + '"' + (i === cur ? ' aria-current="step"' : "") + '><span class="dot" aria-hidden="true">' + (s.ok ? "✓" : "") + "</span>" +
-          '<div><strong>' + esc(s.name) + "</strong>" + (s.at && s.ok ? ' <time>' + esc(M.fmtTime(s.at)) + "</time>" : "") +
+          '<div><strong>' + esc(s.name) + "</strong>" + (s.at && s.ok ? '<time>' + esc(M.fmtTime(s.at)) + "</time>" : "") +
           (s.detail ? "<small>" + s.detail + "</small>" : "") + "</div></li>").join("") + "</ol></div>";
     }
 
@@ -1248,35 +1269,32 @@
     function side(r) {
       const me = S.me;
       if (r.access === "offer") {
-        return '<div class="panel"><h3>' + esc(r.partyText) + '</h3><dl class="kv"><dt>Distance</dt><dd>' + esc(M.fmtDist(r.distanceM)) + " from you</dd>" +
-          "<dt>Reported</dt><dd>" + esc(M.ago(r.createdAt)) + "</dd><dt>Shelter</dt><dd>" + (r.destinationConfirmed ? "Bed confirmed" : "Being confirmed") + "</dd></dl></div>" +
-          '<div class="panel actions">' + (actionsHtml(r) || '<p class="hint">' + (r.offer && r.offer.outcome === "fulfilled" ? "Another volunteer is driving. Thank you." : "This request no longer needs a driver.") + "</p>") + "</div>";
+        return '<section class="sheet-sec"><h2>The ride</h2><dl class="kv"><dt>Distance</dt><dd>' + esc(M.fmtDist(r.distanceM)) + " from you</dd>" +
+          "<dt>Reported</dt><dd>" + esc(M.ago(r.createdAt)) + "</dd><dt>Shelter</dt><dd>" + (r.destinationConfirmed ? "Bed confirmed" : "Being confirmed") + "</dd></dl></section>";
       }
       const parts = [];
-      const acts = actionsHtml(r);
-      if (acts) parts.push('<div class="panel actions">' + acts + "</div>");
-      if (r.routingNote && !(r.allowed && r.allowed.directions)) parts.push('<div class="panel"><div class="notice">' + esc(r.routingNote) + "</div></div>");
       const d = r.destination;
       if (d) {
         const s = d.shelter, at = d.attempt || {};
         const leg = r.route && r.route.shelterId === s.id ? r.route : null;
-        parts.push('<div class="panel"><h3>' + (d.confirmed ? "Destination (confirmed)" : "Being asked") + "</h3><p><strong>" + esc(s.name) + "</strong><br>" +
-          '<span class="hint">NS ' + esc(s.id) + " · " + esc(s.capacity) + " beds" + (s.purpose ? " · for " + esc(s.purpose) : "") + "</span></p>" +
+        parts.push('<section class="sheet-sec"><h2>' + (d.confirmed ? "Shelter, bed confirmed" : "Shelter being asked") + '</h2><p class="sheet-name">' + esc(s.name) + "</p>" +
+          '<p class="hint">NS ' + esc(s.id) + ", " + esc(s.capacity) + " beds" + (s.purpose ? ", for " + esc(s.purpose) : "") + "</p>" +
           '<dl class="kv">' +
           (leg ? "<dt>By road</dt><dd>" + esc(M.fmtDist(leg.distanceM)) + ", about " + esc(M.fmtDur(leg.durationS)) + " from the " + (leg.originKind === "driver" ? "driver’s position" : "pickup point") + "</dd>" :
-            at.distanceM != null ? "<dt>Distance</dt><dd>" + esc(M.fmtDist(at.distanceM)) + (at.routing === "straight-line" ? " in a straight line (road routing unavailable)" : "") + "</dd>" : "") +
-          (d.operator ? "<dt>Operator</dt><dd>" + esc(d.operator.name) + (d.operator.phone && me.role !== "operator" ? ' · <a href="tel:' + esc(d.operator.phone) + '">' + esc(d.operator.phone) + "</a>" : "") + "</dd>" : "") +
-          "</dl><p class=\"hint\" style=\"margin-top:.6rem\">" + availabilityLine(d.availability, d.source) + "</p></div>");
+            at.distanceM != null ? "<dt>Distance</dt><dd>" + esc(M.fmtDist(at.distanceM)) + (at.routing === "straight-line" ? ' <span class="hint">as the crow flies</span>' : "") + "</dd>" : "") +
+          (d.operator ? "<dt>Operator</dt><dd>" + esc(d.operator.name) + (d.operator.phone && me.role !== "operator" ? ' <a class="tel" href="tel:' + esc(d.operator.phone) + '">' + esc(d.operator.phone) + "</a>" : "") + "</dd>" : "") +
+          '</dl><p class="hint">' + availabilityLine(d.availability, d.source) + "</p></section>");
       }
       const p = r.pickup;
-      parts.push('<div class="panel"><h3>Person</h3><dl class="kv"><dt>Group</dt><dd>' + esc(r.partyText) + "</dd>" +
+      parts.push('<section class="sheet-sec"><h2>Who and where</h2><dl class="kv"><dt>Group</dt><dd>' + esc(r.partyText) + "</dd>" +
         (r.notes ? "<dt>Notes</dt><dd>" + esc(r.notes) + "</dd>" : "") +
-        "<dt>Pickup</dt><dd>" + esc(p.lat.toFixed(5) + ", " + p.lng.toFixed(5)) + " · " + esc({ gps: "GPS", "gps-adjusted": "GPS, pin adjusted", manual: "placed by hand" }[p.source] || p.source) +
-        (p.accuracy ? " ±" + esc(Math.round(p.accuracy)) + " m" : "") + "</dd>" +
-        "<dt>Reported by</dt><dd>" + esc(r.createdBy ? r.createdBy.name : "") + (r.createdBy && r.createdBy.phone && r.createdBy.id !== me.id ? ' · <a href="tel:' + esc(r.createdBy.phone) + '">' + esc(r.createdBy.phone) + "</a>" : "") + "</dd>" +
-        (r.transport.driver ? "<dt>Driver</dt><dd>" + esc(r.transport.driver.name) + (r.transport.driver.vehicle ? " (" + esc(r.transport.driver.vehicle) + ")" : "") +
-          (r.transport.driver.phone && r.transport.driver.id !== me.id ? ' · <a href="tel:' + esc(r.transport.driver.phone) + '">' + esc(r.transport.driver.phone) + "</a>" : "") + "</dd>" : "") +
-        "</dl>" + (r.photo ? '<img class="reqphoto" alt="Photo of the person, shared with consent" src="' + esc(r.photo.url) + '" loading="lazy">' : "") + "</div>");
+        "<dt>Pickup</dt><dd>" + esc({ gps: "Phone GPS", "gps-adjusted": "Phone GPS, pin moved by hand", manual: "Pin placed by hand" }[p.source] || p.source) +
+        (p.accuracy ? ", within " + esc(Math.round(p.accuracy)) + " m" : "") + '<br><span class="hint">' + esc(p.lat.toFixed(5) + ", " + p.lng.toFixed(5)) + "</span></dd>" +
+        "<dt>Reported by</dt><dd>" + esc(r.createdBy ? r.createdBy.name : "") + (r.createdBy && r.createdBy.phone && r.createdBy.id !== me.id ? ' <a class="tel" href="tel:' + esc(r.createdBy.phone) + '">' + esc(r.createdBy.phone) + "</a>" : "") + "</dd>" +
+        (r.transport.driver ? "<dt>Driver</dt><dd>" + esc(r.transport.driver.name) + (r.transport.driver.vehicle ? ", " + esc(r.transport.driver.vehicle) : "") +
+          (r.transport.driver.phone && r.transport.driver.id !== me.id ? ' <a class="tel" href="tel:' + esc(r.transport.driver.phone) + '">' + esc(r.transport.driver.phone) + "</a>" : "") + "</dd>" : "") +
+        "</dl>" + (r.photo ? '<img class="reqphoto" alt="Photo of the person, shared with consent" src="' + esc(r.photo.url) + '" loading="lazy">' : "") + "</section>");
+      if (r.routingNote && !(r.allowed && r.allowed.directions)) parts.push('<p class="hint sheet-foot">' + esc(r.routingNote) + ".</p>");
       return parts.join("");
     }
 
@@ -1289,10 +1307,12 @@
         (a.reasonText ? "<br><span class=\"hint\">" + esc(a.reasonText) + (a.note ? ": " + esc(a.note) : "") + "</span>" : "") + "</td></tr>").join("");
       const ev = (r.events || []).map((e) => {
         const cls = /accepted|completed|assigned|arrived/.test(e.type) ? "t-good" : /rejected|withdrawn|timeout|escalated|cancelled/.test(e.type) ? "t-bad" : /asked|started/.test(e.type) ? "t-key" : "";
-        return '<li class="' + cls + '"><time>' + esc(M.fmtTime(e.at)) + (e.actor ? " · " + esc(e.actor) : "") + "</time>" + esc(e.message) + "</li>";
+        return '<li class="' + cls + '"><time>' + esc(M.fmtTime(e.at)) + (e.actor ? ", " + esc(e.actor) : "") + "</time>" + esc(e.message) + "</li>";
       }).join("");
-      return (atts ? '<h2 class="section-title">Shelters asked</h2><div class="tablewrap"><table class="data"><tr><th>#</th><th>Shelter</th><th>Distance</th><th>Answer</th></tr>' + atts + "</table></div>" : "") +
-        (ev ? '<h2 class="section-title">What happened</h2><ol class="timeline">' + ev + "</ol>" : "");
+      const n = (r.events || []).length, na = (r.attempts || []).length;
+      return (atts ? '<details class="fold"><summary>Shelters asked <span>' + na + "</span></summary>" +
+          '<div class="tablewrap"><table class="data"><tr><th>#</th><th>Shelter</th><th>Distance</th><th>Answer</th></tr>' + atts + "</table></div></details>" : "") +
+        (ev ? '<details class="fold"><summary>Everything that happened <span>' + n + '</span></summary><ol class="timeline">' + ev + "</ol></details>" : "");
     }
 
     load();

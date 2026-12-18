@@ -279,7 +279,7 @@ class Service:
             note = str(e)
             log.warning("routing unavailable: %s", note)
         return [{**c, "distanceM": int(c["straightM"]), "durationS": None, "routing": "straight-line"}
-                for c in best], f"Road routing unavailable ({note}); ordered by straight-line distance"
+                for c in best], "Distances are straight-line estimates because road routing is unavailable right now"
 
     def route_next(self, rid: str, actor=None, widen=False, only=None, _depth=0) -> None:
         """Ask the best remaining shelter, or escalate when none is left."""
@@ -343,7 +343,7 @@ class Service:
         r = self._save(tx, r, shelter_state=PENDING, current_shelter_id=c["shelterId"], current_attempt_id=cur.lastrowid,
                        offer_expires_at=expires, attempt_count=seq, routing_note=note, route=None)
         how = f"{_fmt_dist(c['distanceM'])}" + (f", {_fmt_dur(c['durationS'])} by road" if c["durationS"] else
-                                               " straight-line (road routing unavailable)")
+                                               " as the crow flies")
         avail = c["availability"]
         avail_txt = avail["reason"] or avail["status"]
         nth = "nearest" if seq == 1 else f"next nearest (ask {seq})"
@@ -389,7 +389,7 @@ class Service:
             route = {**got, "provider": self.router.name, "origin": {"lat": origin[0], "lng": origin[1], "at": at},
                      "originKind": kind, "shelterId": sh["id"], "computedAt": util.iso()}
         except RoutingUnavailable as e:
-            note = f"Road route unavailable: {e}. Use 'Navigate' to open Google Maps."
+            note = "No road route line right now; distances are straight-line estimates"
         with self.db.tx() as tx:
             r2 = self._load(tx, rid)
             if r2["current_shelter_id"] != sh["id"] or r2["phase"] not in ACTIVE_PHASES:

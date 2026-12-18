@@ -117,3 +117,41 @@ class Endpoint(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class GoogleKeyRefused(unittest.TestCase):
+    """A key without the Routes API: short message, one call, then no calls for a while."""
+
+    def test_403_trips_the_breaker(self):
+        import http.server
+        import threading
+        from warmroute import routing
+        hits = []
+        body = b'{"error": {"code": 403, "message": "Permission denied on the service.", "status": "PERMISSION_DENIED"}}'
+
+        class H(http.server.BaseHTTPRequestHandler):
+            def do_POST(self):
+                hits.append(self.path)
+                self.rfile.read(int(self.headers.get("Content-Length") or 0))
+                self.send_response(403); self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
+
+            def log_message(self, *a):
+                pass
+        srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        routing.BREAKER.until = 0
+        try:
+            g = routing.GoogleRouter("test-key", base_url=f"http://127.0.0.1:{srv.server_address[1]}")
+            with self.assertLogs("warmroute.routing", "ERROR"):
+                with self.assertRaises(RoutingUnavailable) as e:
+                    g.matrix((28.65, 77.21), [(28.66, 77.22)])
+            self.assertEqual(str(e.exception), "the Google Maps key is not allowed to use the Routes API")
+            with self.assertRaises(RoutingUnavailable):
+                g.route((28.65, 77.21), (28.66, 77.22))
+            self.assertEqual(len(hits), 1)  # the second call did not reach Google
+            d = D.Directions([D.GoogleDirections("test-key", f"http://127.0.0.1:{srv.server_address[1]}")])
+            self.assertTrue(d.get((28.65, 77.21), (28.66, 77.22), "car")["estimate"])  # directions still answer
+        finally:
+            routing.BREAKER.until = 0
+            srv.shutdown()
