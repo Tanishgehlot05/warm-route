@@ -58,8 +58,8 @@
 /* The five steps drawn as stops on a route */
 .route-steps { list-style: none; margin: 2rem 0 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 1.5rem; counter-reset: stop; position: relative; }
 .route-steps::before {
-  content: ""; position: absolute; left: 14px; right: 14px; top: 14px; height: 3px;
-  background: repeating-linear-gradient(90deg, var(--sodium) 0 14px, transparent 14px 22px);
+  content: ""; position: absolute; left: 14px; right: 14px; top: 14px; height: 0;
+  border-top: 3px dashed var(--sodium);
   opacity: 0.75;
 }
 .route-steps li { position: relative; padding-top: 3rem; counter-increment: stop; }
@@ -95,8 +95,8 @@
   .hero { grid-template-columns: 1fr; }
   .hero-map { min-height: 420px; }
   .route-steps { grid-template-columns: 1fr; gap: 0; }
-  .route-steps::before { left: 14px; right: auto; top: 14px; bottom: 14px; width: 3px; height: auto;
-    background: repeating-linear-gradient(180deg, var(--sodium) 0 14px, transparent 14px 22px); }
+  .route-steps::before { left: 14px; right: auto; top: 14px; bottom: 14px; width: 0; height: auto;
+    border-top: 0; border-left: 3px dashed var(--sodium); }
   .route-steps li { padding: 0 0 1.4rem 3.2rem; }
   .role-cols, .data-cols { grid-template-columns: 1fr; gap: 0.5rem; }
   .source-facts { grid-template-columns: repeat(2, minmax(0, auto)); }
@@ -301,8 +301,9 @@
 .field-site .site-foot a.staff-link {color:var(--quiet);text-decoration-color:color-mix(in srgb, var(--quiet) 45%, transparent);}
 
 /* The opening fact: computed from the stored DUSIB report, never typed in. */
-.service-site .live-fact {margin:0 0 .85rem;max-width:40ch;font-size:1.12rem;line-height:1.45;color:var(--wr-ink);}
+.service-site .live-fact {margin:0 0 16px;max-width:36ch;font-size:1.12rem;line-height:1.45;color:var(--wr-ink);}
 .service-site .live-fact strong {font-weight:700;}
+.service-site .live-fact .fact-number {display:block;font-size:clamp(2rem,6vw,2.75rem);line-height:1.05;letter-spacing:-.01em;margin-bottom:4px;}
 .service-site .live-fact .fact-source {display:block;margin-top:.25rem;color:var(--wr-muted);font-size:.9rem;}
 .service-site .live-fact.stale {color:var(--wr-warn-text);}
 

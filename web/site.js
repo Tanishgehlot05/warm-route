@@ -45,10 +45,11 @@
       return;
     }
     const night = new Date(n.night + "T12:00:00+05:30").toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
-    el.innerHTML = "Last counted night (" + esc(night) + "): " + esc(fmt(n.shelters)) + " shelters reported <strong>" +
-      esc(fmt(n.beds)) + " beds</strong> and <strong>" + esc(fmt(n.people)) + " people</strong>. " +
-      esc(fmt(n.emptyBeds)) + " beds were empty" + (n.overCapacity ? " and " + esc(fmt(n.overCapacity)) + " shelters were over capacity" : "") +
-      '. <span class="fact-source">Source: DUSIB occupancy report' + (src.replay ? ", replayed in the demo" : "") + ".</span>";
+    el.innerHTML = '<strong class="fact-number">' + esc(fmt(n.emptyBeds)) + " empty beds</strong> in Delhi’s night shelters on " + esc(night) +
+      ", while " + esc(fmt(n.people)) + " people slept in " + esc(fmt(n.shelters)) + " shelters" +
+      (n.overCapacity ? " and " + esc(fmt(n.overCapacity)) + " shelters were over capacity" : "") +
+      '. <span class="fact-source">DUSIB occupancy report' + (src.replay ? ", replayed in the demo" : "") + ". " +
+      esc(fmt(n.beds)) + " beds in total.</span>";
   }
 
   async function init() {

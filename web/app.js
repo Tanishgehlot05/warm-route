@@ -587,7 +587,7 @@
         const a = out.application;
         $(".auth", v).innerHTML = "<h1>Request sent</h1>" +
           '<div class="okbox"><p>' + esc(a.name) + ", your request to operate <strong>" + esc(a.shelterName) + " (NS " + esc(a.shelterId) + ")</strong> is with the DUSIB administrators.</p></div>" +
-          '<p class="lead">When it is approved, sign in as a shelter operator with the mobile number and password you just chose. Until then, signing in shows the status of your request.</p>' +
+          '<p class="lead">When it is approved, sign in as a shelter operator with the mobile number and password you chose. Until then, signing in shows the status of your request.</p>' +
           '<p><a class="btn btn-primary" href="#/login/operator">Go to operator sign in</a></p>';
       } catch (e) { $("#err", v).innerHTML = '<div class="error">' + esc(e.message) + "</div>"; }
     };
@@ -855,7 +855,7 @@
         map.setView([c.latitude, c.longitude], c.accuracy > 300 ? 15 : 17, { animate: false });
         if (c.accuracy <= 50) gpsLine("good", "Located within " + Math.round(c.accuracy) + " m. Check the pin is where the person is.");
         else if (c.accuracy <= 300) gpsLine("rough", "Location is approximate (within " + Math.round(c.accuracy) + " m). Drag the pin to the exact spot.");
-        else gpsLine("bad", "Location is very rough (within " + Math.round(c.accuracy) + " m). Move the pin to the exact spot before sending.");
+        else gpsLine("bad", "Location is rough (within " + Math.round(c.accuracy) + " m). Move the pin to the exact spot before sending.");
       }, (err) => {
         const msg = err.code === 1 ? "Location permission is off. Tap the map where the person is, or use the options below."
           : err.code === 3 ? "GPS took too long. Tap the map where the person is, or try again."

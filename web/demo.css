@@ -23,7 +23,7 @@ body.demo-page { margin: 0; min-height: 100vh; background: var(--night-deep); co
 .truth li { display: flex; align-items: flex-start; gap: .55rem; padding: .5rem .85rem; border-radius: 999px; font-size: var(--step--1); line-height: 1.35; max-width: 100%; }
 .truth li::before { content: ""; flex: none; width: .75rem; height: .75rem; border-radius: 50%; margin-top: .2rem; }
 .truth-real { background: rgba(242, 163, 58, .12); border: 1px solid var(--sodium-dim); color: #f7dcb5; }
-.truth-real::before { background: var(--sodium); box-shadow: 0 0 10px rgba(242, 163, 58, .8); }
+.truth-real::before { background: var(--sodium); }
 .truth-sim { border: 1px dashed var(--frost); color: #d5e6f4; }
 .truth-sim::before { border: 2px dashed var(--frost); }
 .truth strong { font-weight: 650; }
