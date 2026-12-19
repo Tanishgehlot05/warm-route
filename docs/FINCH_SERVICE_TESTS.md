@@ -21,7 +21,7 @@ sudo finch run --rm --name warmroute-finch-demo \
 In a second terminal: `curl -fsS http://127.0.0.1:18948/api/health`.
 Open `http://127.0.0.1:18948/demo`, run the simulated decline, reroute, accept,
 volunteer and handover steps, and show Finch alongside the browser in the recording.
-The existing local test suite runs with `python3 -m unittest discover -s tests`;
+The existing local test suite runs with `python3 -m unittest discover -s tests -t .`;
 its AWS adapters are fake and don't prove cloud access.
 
 ## Live, without the CloudFormation stack
