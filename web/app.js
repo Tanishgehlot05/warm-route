@@ -155,6 +155,7 @@
     CANCELLED: ["Cancelled", "s-done"],
     ESCALATED: ["Administrator needed", "s-bad"],
   };
+  const ROUTE_LABEL = { "aws-location": "Amazon Location Service", "google-routes": "Google Maps" };
   function plate(status, small) {
     const s = STATUS[status] || [status, ""];
     return '<span class="plate ' + s[1] + (small ? " small" : "") + '" title="' + esc(status) + '">' + esc(s[0]) + "</span>";
@@ -207,7 +208,10 @@
     if (!live) return;
     const href = n.requestId ? "#/r/" + n.requestId : (n.kind === "operator_application" ? "#/admin/operators" : null);
     toast(n.title, n.body, { href });
-    if (S.interacted && window.WRSound) window.WRSound.notify(n.kind);   // one sound per burst, only for live ones
+    if (S.interacted && window.WRSound) {
+      window.WRSound.notify(n.kind);   // one sound per burst, only for live ones
+      speakAlert(n);
+    }
     if (document.hidden && window.Notification && Notification.permission === "granted") {
       try {
         const sys = new Notification(n.title, { body: n.body, tag: "wr-" + n.id });
@@ -215,6 +219,16 @@
       } catch (e) { /* some browsers only allow this from a service worker */ }
     }
     if (S.view && S.view.onNotification) S.view.onNotification(n);
+  }
+
+  // After the chime, a short spoken alert in Hindi (Amazon Polly) for a new request or a ride offer.
+  // The server builds the words from a fixed template; a short beep plays instead if the audio fails.
+  function speakAlert(n) {
+    const W = window.WRSound;
+    if (!n.requestId || !["operator_request", "transport_offer"].includes(n.kind)) return;
+    if (!(S.cfg && S.cfg.aws && S.cfg.aws.spokenAlerts) || !W || !W.speak) return;
+    W.speak(() => fetch("/api/requests/" + encodeURIComponent(n.requestId) + "/alert-audio?lang=hi", { credentials: "same-origin" })
+      .then((r) => { if (!r.ok) throw new Error("HTTP " + r.status); return r.arrayBuffer(); }));
   }
 
   function drawNotes() {
@@ -573,7 +587,7 @@
         const a = out.application;
         $(".auth", v).innerHTML = "<h1>Request sent</h1>" +
           '<div class="okbox"><p>' + esc(a.name) + ", your request to operate <strong>" + esc(a.shelterName) + " (NS " + esc(a.shelterId) + ")</strong> is with the DUSIB administrators.</p></div>" +
-          '<p class="lead">When it is approved, sign in as a shelter operator with the mobile number and password you just chose. Until then, signing in shows the status of your request.</p>' +
+          '<p class="lead">When it is approved, sign in as a shelter operator with the mobile number and password you chose. Until then, signing in shows the status of your request.</p>' +
           '<p><a class="btn btn-primary" href="#/login/operator">Go to operator sign in</a></p>';
       } catch (e) { $("#err", v).innerHTML = '<div class="error">' + esc(e.message) + "</div>"; }
     };
@@ -656,7 +670,7 @@
     const me = S.me;
     const rides = !!me.transportOptIn;
     const km = esc(S.cfg.transportRadiusKm);
-    const v = setView('<section class="role-hero helper-hero"><div><p class="role-kicker">Helper</p><h1 class="page-title">Seen someone out in the cold?</h1>' +
+    const v = setView('<section class="role-hero helper-hero"><div><p class="role-kicker">Helper</p><h1 class="page-title">Report someone sleeping out in the cold</h1>' +
       '<p class="lead">Mark where they are. WarmRoute asks the nearest shelter, and you or a helper who offered rides takes them once a bed is confirmed.</p>' +
       '<p class="hint">If someone is unconscious, injured or in danger, call <a href="tel:112">112</a> first.</p></div>' +
       '<a class="btn btn-primary btn-big shift-action" href="#/new">Report someone who needs shelter</a></section>' +
@@ -841,7 +855,7 @@
         map.setView([c.latitude, c.longitude], c.accuracy > 300 ? 15 : 17, { animate: false });
         if (c.accuracy <= 50) gpsLine("good", "Located within " + Math.round(c.accuracy) + " m. Check the pin is where the person is.");
         else if (c.accuracy <= 300) gpsLine("rough", "Location is approximate (within " + Math.round(c.accuracy) + " m). Drag the pin to the exact spot.");
-        else gpsLine("bad", "Location is very rough (within " + Math.round(c.accuracy) + " m). Move the pin to the exact spot before sending.");
+        else gpsLine("bad", "Location is rough (within " + Math.round(c.accuracy) + " m). Move the pin to the exact spot before sending.");
       }, (err) => {
         const msg = err.code === 1 ? "Location permission is off. Tap the map where the person is, or use the options below."
           : err.code === 3 ? "GPS took too long. Tap the map where the person is, or try again."
@@ -926,7 +940,15 @@
       btn.dataset.busyText = "Submitting request…";
       await act(btn, async () => {
         let photoId = null;
-        if (st.photo) photoId = (await api("POST", "/api/uploads", st.photo, "image/jpeg")).photoId;
+        if (st.photo) {
+          const up = await api("POST", "/api/uploads", st.photo, "image/jpeg");
+          // The photo check could not see a person. Nothing is blocked: the helper decides.
+          if (up.noPersonSeen && !window.confirm("We can’t see a person in this photo. Send anyway?")) {
+            err.innerHTML = '<div class="error">Not sent. Retake the photo or remove it, then send again.</div>';
+            return;
+          }
+          photoId = up.photoId;
+        }
         const pickup = { lat: st.point.lat, lng: st.point.lng, source: st.source || "manual",
           accuracy: st.source === "manual" ? null : (st.gps && st.gps.accuracy), at: (st.gps && st.source !== "manual") ? st.gps.at : new Date().toISOString() };
         const r = await api("POST", "/api/requests", {
@@ -1354,6 +1376,8 @@
           (r.transport.driver.phone && r.transport.driver.id !== me.id ? ' <a class="tel" href="tel:' + esc(r.transport.driver.phone) + '">' + esc(r.transport.driver.phone) + "</a>" : "") + "</dd>" : "") +
         "</dl>" + (r.photo ? '<img class="reqphoto" alt="Photo of the person, shared with consent" src="' + esc(r.photo.url) + '" loading="lazy">' : "") + "</section>");
       if (r.routingNote && !(r.allowed && r.allowed.directions)) parts.push('<p class="hint sheet-foot">' + esc(r.routingNote) + ".</p>");
+      const via = r.route && r.route.provider && ROUTE_LABEL[r.route.provider];
+      if (via && !(r.allowed && r.allowed.directions)) parts.push('<p class="hint sheet-foot">Routes: ' + esc(via) + ".</p>");
       return parts.join("");
     }
 
@@ -1392,7 +1416,14 @@
       '<p class="hint">Mobile: ' + esc(me.phone) + (me.role === "operator" && me.shelter ? "<br>Operator of " + esc(me.shelter.name) + " (NS " + esc(me.shelter.id) + "). Only a DUSIB administrator can change your shelter." : "") + "</p>" +
       (isVol ? '<label class="check"><input type="checkbox" name="optin"' + (me.transportOptIn ? " checked" : "") + '><span>I can give rides to a shelter<br><small class="hint">Get an alert when someone within ' + esc(S.cfg.transportRadiusKm) + " km of you needs a ride. Switch off to only report people.</small></span></label>" +
         '<label class="field"><span>Vehicle</span><input type="text" name="vehicle" maxlength="60" value="' + esc(me.vehicle || "") + '"></label>' : "") +
+      (S.cfg.aws && S.cfg.aws.texts && (me.role === "operator" || (isVol && me.transportOptIn))
+        ? '<label class="check"><input type="checkbox" name="sms"' + (me.smsOptIn ? " checked" : "") + '><span>Also text me for urgent requests<br><small class="hint">' +
+          (me.role === "operator" ? "A text when a request is waiting for your shelter." : "A text when someone near you needs a ride.") +
+          " Texts can be late or not arrive, so keep the app open as well.</small></span></label>" : "") +
       '<button class="btn btn-primary">Save</button></form>' +
+      (S.cfg.aws && S.cfg.aws.spokenAlerts && me.role !== "admin" && window.WRSound
+        ? '<h2 class="section-title">Spoken alerts</h2><label class="check"><input type="checkbox" id="voice"' + (window.WRSound.voiceOff ? "" : " checked") +
+          '><span>Read new ' + (me.role === "operator" ? "requests" : "ride requests") + ' aloud in Hindi after the chime<br><small class="hint">Number of people and rough distance only. Plays when sound is on.</small></span></label>' : "") +
       (isVol && me.transportOptIn ? '<h2 class="section-title">Where you usually are</h2><p class="hint">Used to tell you about nearby rescues when your live location isn’t on. Tap the map to set it.</p>' +
         '<div class="pickmap" id="basemap"></div><p id="baseline" class="hint"></p>' +
         '<label class="check" style="margin-top:1rem"><input type="checkbox" id="live"' + (Helper.enabled() ? " checked" : "") + "><span>Use my live location while WarmRoute is open<br><small class=\"hint\">Updated every 3 minutes. Never shown to other helpers.</small></span></label>" : "") +
@@ -1403,12 +1434,14 @@
       (me.role !== "admin" ? '<button class="btn btn-ghost" id="clear-history">Clear finished rescues</button>' : "") + "</div>" +
       '<h2 class="section-title">Sign out</h2><button class="btn btn-ghost" id="logout">Sign out of WarmRoute</button>');
     $("#clear-notes-2", v).onclick = clearNotes;
+    if ($("#voice", v)) $("#voice", v).onchange = (ev) => window.WRSound.setVoice(ev.target.checked);
     if ($("#clear-history", v)) $("#clear-history", v).onclick = clearHistory;
     $("#pf", v).onsubmit = (ev) => {
       ev.preventDefault();
       const f = new FormData(ev.target);
       const body = { name: f.get("name") };
       if (isVol) { body.transportOptIn = f.get("optin") === "on"; body.vehicle = f.get("vehicle"); }
+      if ($("input[name=sms]", v)) body.smsOptIn = f.get("sms") === "on";
       act(ev.submitter, async () => {
         S.me = await api("PATCH", "/api/me", body);
         Helper.sync();

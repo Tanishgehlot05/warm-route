@@ -8,9 +8,10 @@ Errors look like `{"error": "code", "message": "Human readable"}` with an HTTP s
 
 | Method | Path | Notes |
 |---|---|---|
-| GET | `/api/config` | routing provider and availability, transport radius, photo limit, map tiles, `demoMode`, and `demoUrl` (where "Try the demo" links point: `DEMO_URL`, else `/demo` in demo mode, else null) |
+| GET | `/api/config` | routing provider (`routing.provider`, its `label` and the chain of `providers`) and availability, transport radius, photo limit, map tiles, `aws{enabled, spokenAlerts, texts}`, `demoMode`, and `demoUrl` (where "Try the demo" links point: `DEMO_URL`, else `/demo` in demo mode, else null) |
 | GET | `/api/health` | liveness |
-| GET | `/api/public/summary` | data freshness and counts (no personal data) |
+| GET | `/api/status` | for the outside health check: `{ok, version, routing, dusibAgeMinutes, stale, environment}`; no personal data |
+| GET | `/api/public/summary` | data freshness and counts (no personal data), and `lastNight{night, shelters, beds, people, emptyBeds, overCapacity}` from the newest DUSIB count, or null while the data is stale |
 | GET | `/api/shelters` | all active shelters with availability and whether they have an operator |
 
 ## Accounts
@@ -24,7 +25,7 @@ Roles: `volunteer` = helper account (anyone who reports people; with `transportO
 | POST | `/api/auth/operator-apply` | public | `shelterId, name, phone, password, designation?, note?`: ask to become a shelter's operator. Grants nothing until a administrator approves. At most 8 per address in 15 minutes. |
 | POST | `/api/auth/logout` | any | |
 | GET / POST | `/api/setup/{token}` | public | invite info / `password` (plus `name, phone` for the first administrator) |
-| GET / PATCH | `/api/me` | any | `name?, vehicle?, transportOptIn?, baseLocation?{lat,lng}` |
+| GET / PATCH | `/api/me` | any | `name?, vehicle?, transportOptIn?, baseLocation?{lat,lng}, smsOptIn?` (`smsOptIn`: texts for urgent requests; not for administrators) |
 | POST | `/api/me/password` | any | `current, new` |
 | POST | `/api/me/location` | volunteer (helper) | `lat, lng, accuracy?` (opted-in helpers only) |
 
@@ -32,11 +33,12 @@ Roles: `volunteer` = helper account (anyone who reports people; with `transportO
 
 | Method | Path | Role | Body / notes |
 |---|---|---|---|
-| POST | `/api/uploads` | volunteer (helper) | raw JPEG, PNG or WebP bytes → `{photoId}` |
+| POST | `/api/uploads` | volunteer (helper) | raw JPEG, PNG or WebP bytes → `{photoId, noPersonSeen?}`. With Rekognition on, explicit or violent images are refused (`422`); `noPersonSeen: true` means the app should ask before sending. `503 photo_store_unavailable` if S3 cannot store it. |
 | POST | `/api/requests` | volunteer (helper) | `pickup{lat,lng,accuracy?,at?,source: gps \| gps-adjusted \| manual}, party{men,women,children,special?}, notes?, transport?: self \| help, photoId?, photoConsent?` |
 | GET | `/api/requests?scope=` | any | `mine` (reported or driven), `reports` (reported), `trips` (driven), `offers` (helpers who offered rides, administrators: rides needed nearby; never the reporter's own request), `shelter` (operators), `all` (administrators) |
 | GET | `/api/requests/{id}` | involved | full, offer or past view depending on the viewer |
-| GET | `/api/requests/{id}/photo` | handlers | the reporting helper, assigned driver, current operator, administrators |
+| GET | `/api/requests/{id}/photo` | handlers | the reporting helper, assigned driver, current operator, administrators; `410` once deleted |
+| GET | `/api/requests/{id}/alert-audio?lang=hi\|en` | the operator being asked, or a notified helper while a ride is needed | MP3 of the spoken alert (Amazon Polly). Fixed text: group size, nearest shelter area, distance; never names, notes or coordinates. `503 audio_unavailable` when Polly is off or fails; the app then beeps. |
 | POST | `/api/requests/{id}/decision` | operator | `decision: accept \| reject, reason?: no_beds \| temporarily_unavailable \| other, note?` |
 | POST | `/api/requests/{id}/withdraw` | operator | `reason, note?`; withdraw an acceptance, which reroutes |
 | POST | `/api/requests/{id}/transport` | creator | `mode: self \| help` |
@@ -90,7 +92,8 @@ These return 404 unless demo mode is on.
 | POST | `/api/demo/session` | `{"who": "helper1" \| "helper2" \| "operator" \| "operator:<NS code>"}` (anything else, including the old `helper` and `volunteer`, is `400 bad_role`) | `{"token", "userId"}`. A frame sends the token as `X-WarmRoute-Session` (or `?session=` on `/api/stream`). Plain `operator` means the shelter being asked now. |
 | POST | `/api/demo/reset` | `{}` | deletes every rescue, notification and photo; keeps the accounts and shelter data |
 | GET | `/api/demo/state` | | small, polled by the demo page and frames: `epoch` (goes up on every reset), the pickup, Helper 2's start (`helper2Base`), the shelter being asked, the replayed night and the number of demo operators. No phones or passwords. |
-| GET | `/api/demo/cast` | | who is in the story, for the intro (below) |
+| GET | `/api/demo/cast` | | who is in the story, for the intro (below), and `aws{enabled, features}` |
+| GET | `/api/demo/aws-activity` | | the AWS strip: `{enabled, region, reason, fake, calls[{time, service, operation, ms, ok, error, note}]}`, newest first, at most 8. Error codes only, never request contents. |
 
 `GET /api/demo/cast`:
 

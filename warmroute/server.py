@@ -78,7 +78,9 @@ def make_handler(app):
 
         def _ip(self) -> str:
             if app.s.trust_proxy and self.headers.get("X-Forwarded-For"):
-                return self.headers["X-Forwarded-For"].split(",")[0].strip()
+                # The proxy (CloudFront, a load balancer) appends the address it saw, so the
+                # last entry is the one to trust; earlier entries can be set by the client.
+                return self.headers["X-Forwarded-For"].split(",")[-1].strip()
             return self.client_address[0]
 
         def _base_url(self) -> str:

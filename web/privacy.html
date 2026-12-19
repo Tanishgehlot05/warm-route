@@ -3,7 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Privacy · WarmRoute</title>
+  <title>Privacy notice: WarmRoute</title>
+  <meta name="description" content="What WarmRoute collects, who can see it, which outside services receive what, and when it is deleted.">
   <meta name="theme-color" content="#f7f3eb">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/base.css">
@@ -39,8 +40,16 @@
     <p>Shelter names, capacities and nightly occupancy counts come from the public occupancy report of the Delhi Urban Shelter Improvement Board. WarmRoute does not copy staff names or contact details from DUSIB pages.</p>
 
     <h2>Outside services</h2>
-    <p>Pickup and shelter coordinates are sent to the Google Maps Routes API to calculate driving distance, time and the route line. Map images are loaded from the configured map tile service (OpenStreetMap by default), which sees the map area being viewed. The person taking someone to a shelter can get turn-by-turn directions: their position and the destination are then sent to the Google Routes API or, without a Google key, to the OpenStreetMap routing service (routing.openstreetmap.de). Only coordinates are sent, never names, photos or notes. No other service receives data about the people being helped.</p>
-
+    <p>What each outside service receives depends on how this server is set up. A service that is not set up receives nothing.</p>
+    <ul>
+      <li><strong>Road routing</strong> (Amazon Location Service, or the Google Maps Routes API): pickup, shelter and driver coordinates, to calculate driving distance, time, the route line and turn-by-turn directions. Without either, directions by bike, car or on foot can come from the OpenStreetMap routing service (routing.openstreetmap.de). Only coordinates are sent, never names, photos or notes.</li>
+      <li><strong>Map images</strong> come from the configured map tile service (OpenStreetMap by default), which sees the map area being viewed.</li>
+      <li><strong>Photo storage and checks</strong> (Amazon S3 and Amazon Rekognition): the photo itself, stored privately and encrypted, and checked once for explicit or violent content and for whether a person is visible. Nothing Rekognition returns is kept. Photos are deleted on the schedule above, and the storage deletes anything left after 8 days.</li>
+      <li><strong>Spoken alerts</strong> (Amazon Polly): a fixed sentence with the group size, the area of the nearest shelter and a rounded distance. Never names, notes or exact locations.</li>
+      <li><strong>Text messages</strong> (Amazon SNS): only to operators and helpers who switch on “Also text me” in their profile. The text carries a link to the app and nothing about the person being helped. Alerts to the team running WarmRoute carry shelter codes and counts only.</li>
+      <li><strong>Logs, metrics and backups</strong> (Amazon CloudWatch and S3): counts and timings with no names, phone numbers or coordinates; encrypted database backups kept for 30 days.</li>
+    </ul>
+    <p>When this server runs on AWS, its data is stored in the Mumbai (ap-south-1) region.</p>
     <h2>Security</h2>
     <p>Sign-in uses a session cookie that page scripts cannot read. Every action is checked on the server against the person’s role and their part in the rescue, and every change is written to an audit log that DUSIB administrators can review.</p>
     <p><a href="/">Back to WarmRoute</a></p>

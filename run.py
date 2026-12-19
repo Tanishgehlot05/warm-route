@@ -20,6 +20,9 @@ import webbrowser
 from warmroute import __version__
 from warmroute.app import App
 from warmroute.config import Settings
+from warmroute.metrics import setup_logging
+from warmroute import awsx
+from warmroute.routing import LABELS
 from warmroute.server import serve
 
 
@@ -48,6 +51,7 @@ def main(argv=None) -> int:
     logging.basicConfig(level=logging.DEBUG if a.debug else logging.INFO,
                         format="%(asctime)s %(levelname)s %(name)s: %(message)s", datefmt="%H:%M:%S")
     s = Settings.from_env()
+    setup_logging(s, a.debug)   # LOG_FORMAT=json: one JSON object per line for CloudWatch Logs
     if a.host:
         s.host = a.host
     if a.port:
@@ -77,13 +81,16 @@ def main(argv=None) -> int:
         print(f"  On your network:    {scheme}://{ip}:{s.port}")
         if scheme == "http":
             print("    (phones only share GPS over HTTPS; see docs/DEPLOYMENT.md)")
-    print(f"  Road routing:       {'Google Routes API' if app.router.available else 'NOT CONFIGURED: set GOOGLE_MAPS_API_KEY in .env'}")
+    chain = [LABELS.get(p.name, p.name) for p in getattr(app.router, "providers", [])]
+    print(f"  Road routing:       {', then '.join(chain) + ', then straight-line estimates' if chain else 'NOT CONFIGURED: straight-line estimates only (set up AWS or GOOGLE_MAPS_API_KEY)'}")
+    st = awsx.status()
+    print(f"  AWS:                {('on, region ' + st['region']) if st['enabled'] else st['reason']}")
     data_line = ("replaying a saved DUSIB report (demo)" if s.demo_mode else
                  "refreshing every %d min from DUSIB" % s.dusib_refresh_minutes if s.dusib_enabled else "refresh disabled")
     print(f"  Official data:      {data_line}")
     print(f"  Data folder:        {s.data_dir}")
     if s.demo_mode:
-        print(f"\n  DEMO MODE: open {local}/demo  (Helper, Volunteer and Shelter operator side by side)")
+        print(f"\n  DEMO MODE: open {local}/demo  (two helpers and a shelter operator side by side)")
         print("  Simulated people and locations; DUSIB's real report for one night is replayed.")
     token = app.bootstrap_token()
     if token:

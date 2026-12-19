@@ -1,0 +1,3 @@
+# The core app needs nothing beyond the Python 3.10+ standard library.
+# boto3 is only needed for the optional AWS features (AWS_ENABLED=true).
+boto3==1.45.5

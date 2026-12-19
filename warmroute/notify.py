@@ -50,6 +50,27 @@ class Hub:
 
 
 hub = Hub()
+_listeners: dict = {}
+
+
+def set_listener(key: str, fn) -> None:
+    """fn(user_ids, request_id, kind) runs after a notification is committed (used for texts).
+    One listener per key: the newest app instance replaces the previous one."""
+    _listeners[key] = fn
+
+
+def remove_listener(key: str, fn=None) -> None:
+    if fn is None or _listeners.get(key) is fn:
+        _listeners.pop(key, None)
+
+
+def _fire(ids, request_id, kind) -> None:
+    for fn in list(_listeners.values()):
+        try:
+            fn(ids, request_id, kind)
+        except Exception:
+            import logging
+            logging.getLogger("warmroute.notify").exception("notification listener failed")
 
 
 def admins(tx) -> list[str]:
@@ -73,6 +94,8 @@ def notify(tx, user_ids, request_id: str | None, kind: str, title: str, body: st
         note = {"id": cur.lastrowid, "requestId": request_id, "kind": kind, "title": title, "body": body,
                 "createdAt": at, "readAt": None}
         tx.after(lambda u=u, note=note: hub.publish([u], {"type": "notification", "notification": note}))
+    if ids and _listeners:
+        tx.after(lambda: _fire(ids, request_id, kind))
 
 
 def request_changed(tx, user_ids, request_id: str, version: int) -> None:

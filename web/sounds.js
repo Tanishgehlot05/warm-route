@@ -5,6 +5,9 @@
      good      one soft note           the shelter accepted; a driver was found; the trip started
      reroute   short falling two notes a shelter declined and WarmRoute asks the next one
      done      gentle chord            arrived; handover confirmed
+     beep      one short tone          a spoken alert could not be played
+   speak(fetchClip) plays a short spoken alert (MP3 from the server, Amazon Polly) after the chime,
+   unless sound is muted or the person switched spoken alerts off (kept in localStorage).
    Browsers keep audio off until the person has used the page, so unlock() must run inside a
    click or key press (or a message the /demo page sends from its own click). */
 (function () {
@@ -22,7 +25,12 @@
   const RANK = { alert: 5, offer: 4, done: 3, reroute: 2, good: 1 };
   const VOL = 0.22;
 
-  const W = { ctx: null, muted: false, played: [], onBlocked: null };
+  const W = { ctx: null, muted: false, played: [], spoken: [], onBlocked: null, voiceOff: false };
+  try { W.voiceOff = localStorage.getItem("wr-voice-off") === "1"; } catch (e) { /* storage off */ }
+  W.setVoice = function (on) {
+    W.voiceOff = !on;
+    try { localStorage.setItem("wr-voice-off", on ? "0" : "1"); } catch (e) { /* storage off */ }
+  };
   let pending = null, timer = null;
 
   function context() {
@@ -60,6 +68,7 @@
     offer(ctx, t) { [523.25, 659.25, 783.99].forEach((f, i) => tone(ctx, f, t + i * 0.13, 0.16, VOL)); },
     good(ctx, t) { tone(ctx, 698.46, t, 0.45, VOL * 0.8, "triangle"); },
     reroute(ctx, t) { tone(ctx, 587.33, t, 0.16, VOL); tone(ctx, 440, t + 0.17, 0.2, VOL); },
+    beep(ctx, t) { tone(ctx, 988, t, 0.12, VOL * 0.7, "square"); },
     done(ctx, t) { [523.25, 659.25, 783.99].forEach((f, i) => tone(ctx, f, t + i * 0.03, 0.7, VOL * 0.55)); },
   };
 
@@ -80,6 +89,28 @@
   };
 
   W.soundFor = (kind) => KIND[kind] || null;
+
+  // Spoken alert after the chime. fetchClip() resolves to MP3 bytes; on any failure a short beep plays.
+  W.speak = function (fetchClip) {
+    if (W.muted || W.voiceOff) return;
+    const ctx = W.ctx;
+    if (!ctx || ctx.state !== "running") return;
+    const startAt = Date.now() + 800;   // let the chime finish first
+    fetchClip()
+      .then((buf) => new Promise((ok, bad) => ctx.decodeAudioData(buf, ok, bad)))
+      .then((audio) => {
+        const src = ctx.createBufferSource(), g = ctx.createGain();
+        g.gain.value = 0.9;
+        src.buffer = audio;
+        src.connect(g).connect(ctx.destination);
+        src.start(ctx.currentTime + Math.max(0, (startAt - Date.now()) / 1000));
+        W.spoken.push({ ok: true, at: Date.now() });
+      })
+      .catch(() => {
+        setTimeout(() => { if (!W.muted) SOUNDS.beep(ctx, ctx.currentTime + 0.01); }, Math.max(0, startAt - Date.now()));
+        W.spoken.push({ ok: false, at: Date.now() });
+      });
+  };
 
   // A live notification arrived: play its sound, once for a burst of notifications.
   W.notify = function (kind) {

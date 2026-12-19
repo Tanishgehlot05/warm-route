@@ -1,0 +1,84 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "Routing",
+      "Effect": "Allow",
+      "Action": ["geo-routes:CalculateRouteMatrix", "geo-routes:CalculateRoutes"],
+      "Resource": "arn:aws:geo-routes:ap-south-1::provider/default"
+    },
+    {
+      "Sid": "Photos",
+      "Effect": "Allow",
+      "Action": ["s3:PutObject", "s3:GetObject", "s3:DeleteObject"],
+      "Resource": ["arn:aws:s3:::PHOTO_BUCKET/photos/*", "arn:aws:s3:::PHOTO_BUCKET/demo/photos/*"]
+    },
+    {
+      "Sid": "ArchiveObjects",
+      "Effect": "Allow",
+      "Action": ["s3:PutObject", "s3:GetObject"],
+      "Resource": ["arn:aws:s3:::ARCHIVE_BUCKET/archive/dusib/*", "arn:aws:s3:::ARCHIVE_BUCKET/polly-cache/*"]
+    },
+    {
+      "Sid": "ArchiveList",
+      "Effect": "Allow",
+      "Action": "s3:ListBucket",
+      "Resource": "arn:aws:s3:::ARCHIVE_BUCKET",
+      "Condition": {"StringLike": {"s3:prefix": ["archive/dusib/*"]}}
+    },
+    {
+      "Sid": "Backups",
+      "Effect": "Allow",
+      "Action": "s3:PutObject",
+      "Resource": "arn:aws:s3:::BACKUP_BUCKET/backups/*"
+    },
+    {
+      "Sid": "Topics",
+      "Effect": "Allow",
+      "Action": "sns:Publish",
+      "Resource": [
+        "arn:aws:sns:ap-south-1:ACCOUNT_ID:ALERT_TOPIC_NAME",
+        "arn:aws:sns:ap-south-1:ACCOUNT_ID:DEMO_TOPIC_NAME"
+      ]
+    },
+    {
+      "Sid": "Speech",
+      "Effect": "Allow",
+      "Action": ["polly:SynthesizeSpeech", "polly:DescribeVoices"],
+      "Resource": "*"
+    },
+    {
+      "Sid": "PhotoChecks",
+      "Effect": "Allow",
+      "Action": ["rekognition:DetectModerationLabels", "rekognition:DetectLabels"],
+      "Resource": "*"
+    },
+    {
+      "Sid": "Settings",
+      "Effect": "Allow",
+      "Action": "ssm:GetParametersByPath",
+      "Resource": [
+        "arn:aws:ssm:ap-south-1:ACCOUNT_ID:parameter/warmroute/real",
+        "arn:aws:ssm:ap-south-1:ACCOUNT_ID:parameter/warmroute/real/*",
+        "arn:aws:ssm:ap-south-1:ACCOUNT_ID:parameter/warmroute/demo",
+        "arn:aws:ssm:ap-south-1:ACCOUNT_ID:parameter/warmroute/demo/*"
+      ]
+    },
+    {
+      "Sid": "Logs",
+      "Effect": "Allow",
+      "Action": ["logs:CreateLogStream", "logs:PutLogEvents"],
+      "Resource": [
+        "arn:aws:logs:ap-south-1:ACCOUNT_ID:log-group:/warmroute/STACK_NAME/real:*",
+        "arn:aws:logs:ap-south-1:ACCOUNT_ID:log-group:/warmroute/STACK_NAME/demo:*"
+      ]
+    },
+    {
+      "Sid": "Metrics",
+      "Effect": "Allow",
+      "Action": "cloudwatch:PutMetricData",
+      "Resource": "*",
+      "Condition": {"StringEquals": {"cloudwatch:namespace": "WarmRoute"}}
+    }
+  ]
+}

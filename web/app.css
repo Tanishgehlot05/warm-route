@@ -333,14 +333,16 @@ body[data-role] .role-chip:not(:empty) {display:inline-block;}
 @media (max-width:560px) {.role-chip {font-size:.78rem;padding:.15rem .5rem;} .role-hero {padding:.9rem;} }
 
 /* Demo mode (only with DEMO_MODE=true): a ribbon at the top of each frame */
+/* The demo ribbon uses the demo page's night band: same colours as its header and AWS strip. */
 .demo-ribbon { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; padding: .45rem 1rem;
-  background: #fff3c4; color: #3d2c00; border-bottom: 1px solid #e3c766; font-size: .875rem; line-height: 1.35; }
+  background: #17212f; color: #d6dee6; border-bottom: 1px solid #33414e; font-size: .875rem; line-height: 1.35; }
+.demo-ribbon strong { color: #f7dcb5; }
 .demo-ribbon.bad { background: #ffe1dc; color: #6b1308; }
-.demo-ribbon .demo-drive { font: inherit; font-weight: 600; padding: .3rem .8rem; border-radius: 6px;
-  border: 1px solid #0e6b58; background: #0e6b58; color: #fff; cursor: pointer; }
+.demo-ribbon .demo-drive { font: inherit; font-weight: 600; min-height: 44px; padding: .3rem .9rem; border-radius: 6px;
+  border: 1px solid #f2a33a; background: #f2a33a; color: #2a1a00; cursor: pointer; }
 .demo-ribbon .demo-drive:disabled { opacity: .6; cursor: progress; }
-.demo-ribbon .demo-drive:focus-visible { outline: 3px solid #f2a33a; outline-offset: 2px; }
-.demo-ribbon .demo-note { color: #5a4600; }
+.demo-ribbon .demo-drive:focus-visible { outline: 3px solid #9cc4e4; outline-offset: 2px; }
+.demo-ribbon .demo-note { color: #abb8c4; }
 
 /* ---------------------------------------------------------------------------
    Each profile overrides the shared service palette, so every screen (forms, lists,
@@ -387,7 +389,7 @@ body[data-role] .appbar .signout:hover {background:var(--role-bar-soft);}
 @media (max-width:560px) {.appbar .who {display:inline-block;max-width:6.5rem;} .appbar .brand > span {display:none;} .signout {padding:.25rem .6rem;font-size:.82rem;} .appbar-right {gap:.3rem;}}
 
 /* Helper: warm, roomy cards. */
-body[data-role="helper"] .role-hero {border-left:0;border-radius:18px;background:linear-gradient(135deg,#f1d9b3,#f7e6cb);padding:1.5rem 1.6rem;}
+body[data-role="helper"] .role-hero {border-left:0;border-radius:18px;background:#f4e2c4;padding:1.5rem 1.6rem;}
 body[data-role="helper"] .item {background:var(--wr-surface);border:1px solid var(--wr-rule);border-radius:14px;margin-bottom:.6rem;}
 
 
