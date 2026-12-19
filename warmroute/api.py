@@ -325,6 +325,40 @@ def notifications_read(app, ctx):
     return 200, {"ok": True}
 
 
+@route("POST", "/api/notifications/clear", "any")
+def notifications_clear(app, ctx):
+    """Delete every notification of the signed-in person. Nobody else's are touched."""
+    with app.db.tx() as tx:
+        n = tx.one("SELECT COUNT(*) AS n FROM notifications WHERE user_id = ?", (ctx.user["id"],))["n"]
+        tx.q("DELETE FROM notifications WHERE user_id = ?", (ctx.user["id"],))
+    return 200, {"cleared": n}
+
+
+@route("POST", "/api/me/clear-history", "any")
+def clear_history(app, ctx):
+    """Hide finished rescues (handed over or cancelled) from the signed-in person's own lists.
+
+    Rescues still in progress are never hidden. Nothing is deleted: the helper, driver, operator and
+    the DUSIB administrator each keep their own view, and the audit log keeps every event."""
+    u = ctx.user
+    with app.db.tx() as tx:
+        if u["role"] == "operator" and u["shelter_id"]:
+            rows = tx.all("""SELECT DISTINCT r.id FROM requests r LEFT JOIN attempts a ON a.request_id = r.id
+                             WHERE (r.current_shelter_id = ? OR a.shelter_id = ?)
+                               AND (r.phase IN ('COMPLETED','CANCELLED')
+                                    OR (r.current_shelter_id IS NOT ? AND a.shelter_id = ?))""",
+                          (u["shelter_id"], u["shelter_id"], u["shelter_id"], u["shelter_id"]))
+        else:
+            rows = tx.all("""SELECT id FROM requests WHERE (created_by = ? OR transport_user_id = ?)
+                             AND phase IN ('COMPLETED','CANCELLED')""", (u["id"], u["id"]))
+        now = util.iso()
+        before = tx.one("SELECT COUNT(*) AS n FROM cleared_requests WHERE user_id = ?", (u["id"],))["n"]
+        for r in rows:
+            tx.q("INSERT OR IGNORE INTO cleared_requests(user_id, request_id, cleared_at) VALUES (?,?,?)", (u["id"], r["id"], now))
+        after = tx.one("SELECT COUNT(*) AS n FROM cleared_requests WHERE user_id = ?", (u["id"],))["n"]
+    return 200, {"cleared": after - before}
+
+
 # ---------------------------------------------------------------- requests
 @route("POST", "/api/uploads", "volunteer")
 def upload(app, ctx):

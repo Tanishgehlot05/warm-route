@@ -89,7 +89,7 @@ def reset(app) -> None:
     """Forget every rescue, notification and photo; keep the cast and the shelter data."""
     with app.db.tx() as tx:
         photo_ids = [r["id"] for r in tx.all("SELECT id FROM photos")]
-        for t in ("transport_offers", "attempts", "notifications", "shelter_nights"):
+        for t in ("transport_offers", "attempts", "notifications", "shelter_nights", "cleared_requests"):
             tx.q(f"DELETE FROM {t}")
         tx.q("DELETE FROM events WHERE request_id IS NOT NULL")
         tx.q("UPDATE requests SET photo_id = NULL")

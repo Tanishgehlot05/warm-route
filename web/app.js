@@ -110,6 +110,37 @@
     return dlg;
   }
 
+  // Clearing asks first, says exactly what goes, and reports what happened.
+  function confirmClear(title, text, cta, run) {
+    sheet("<h2>" + esc(title) + '</h2><p class="hint">' + text + '</p><div id="serr"></div>' +
+      '<div class="row2 actions"><button class="btn btn-ghost" value="cancel" formnovalidate>Keep it</button>' +
+      '<button class="btn btn-danger" value="ok">' + esc(cta) + "</button></div>",
+    async (fd, btn, form) => {
+      try { busy(btn, true); await run(); return true; }
+      catch (e) { $("#serr", form).innerHTML = '<div class="error">' + esc(e.message) + "</div>"; return false; }
+      finally { busy(btn, false); }
+    });
+  }
+  function clearNotes() {
+    confirmClear("Clear all notifications?",
+      "Every notification in your list is deleted. Rescues are not affected, and new updates still reach you.",
+      "Clear notifications", async () => {
+        const out = await api("POST", "/api/notifications/clear", {});
+        S.notes = [];
+        drawNotes();
+        toast(out.cleared ? out.cleared + " notification" + (out.cleared === 1 ? "" : "s") + " cleared" : "No notifications to clear", "", { key: "clear" });
+      });
+  }
+  function clearHistory() {
+    confirmClear("Clear finished rescues from your lists?",
+      "Rescues that were handed over or cancelled disappear from your lists. Rescues still in progress stay. " +
+      "Nothing is deleted for anyone else: the people involved keep their record, and DUSIB keeps the audit log.",
+      "Clear finished rescues", async () => {
+        const out = await api("POST", "/api/me/clear-history", {});
+        toast(out.cleared ? out.cleared + " finished rescue" + (out.cleared === 1 ? "" : "s") + " cleared from your lists" : "No finished rescues to clear", "", { key: "clear" });
+      });
+  }
+
   const STATUS = {
     REQUEST_CREATED: ["Finding a shelter", ""],
     OPERATOR_PENDING: ["Waiting for the shelter", "s-wait"],
@@ -1371,7 +1402,12 @@
         '<label class="check" style="margin-top:1rem"><input type="checkbox" id="live"' + (Helper.enabled() ? " checked" : "") + "><span>Use my live location while WarmRoute is open<br><small class=\"hint\">Updated every 3 minutes. Never shown to other helpers or drivers.</small></span></label>" : "") +
       '<h2 class="section-title">Password</h2><form class="form" id="pw"><label class="field"><span>Current password</span><input type="password" name="current" autocomplete="current-password" required></label>' +
       '<label class="field"><span>New password</span><input type="password" name="new" autocomplete="new-password" minlength="8" required></label><div id="pwerr"></div><button class="btn">Change password</button></form>' +
+      '<h2 class="section-title">Clear history</h2><p class="hint">Tidy up what you see. Rescues still in progress are never cleared.</p>' +
+      '<div class="clear-row"><button class="btn btn-ghost" id="clear-notes-2">Clear all notifications</button>' +
+      (me.role !== "admin" ? '<button class="btn btn-ghost" id="clear-history">Clear finished rescues</button>' : "") + "</div>" +
       '<h2 class="section-title">Sign out</h2><button class="btn btn-ghost" id="logout">Sign out of WarmRoute</button>');
+    $("#clear-notes-2", v).onclick = clearNotes;
+    if ($("#clear-history", v)) $("#clear-history", v).onclick = clearHistory;
     $("#pf", v).onsubmit = (ev) => {
       ev.preventDefault();
       const f = new FormData(ev.target);
@@ -1664,6 +1700,7 @@
     $("#bell").onclick = () => { drawer.hidden = !drawer.hidden; if (!drawer.hidden) $("#drawer-close").focus(); };
     $("#drawer-close").onclick = () => { drawer.hidden = true; $("#bell").focus(); };
     $("#notes").onclick = (ev) => { if (ev.target.closest("a")) drawer.hidden = true; };
+    $("#clear-notes").onclick = clearNotes;
     $("#mark-read").onclick = async () => {
       try { await api("POST", "/api/notifications/read", {}); S.notes.forEach((n) => { n.readAt = n.readAt || new Date().toISOString(); }); drawNotes(); }
       catch (e) { fail(e); }

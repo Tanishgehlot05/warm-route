@@ -569,3 +569,7 @@ body[data-role="driver"] .nav-steps li {border-color:#1d4a3f;}
 body[data-role="driver"] .nav-steps li.next {background:#14403a;}
 body[data-role="driver"] .nav-sum {color:#d7f2e8;}
 .tracker-steps time {margin-left:0;}
+
+/* Clear history */
+.clear-row {display:flex;flex-wrap:wrap;gap:.6rem;margin-top:.6rem;}
+.drawer-head .btn {white-space:nowrap;min-height:38px;padding:.3em .75em;font-size:.92rem;}

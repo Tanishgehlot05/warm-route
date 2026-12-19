@@ -487,5 +487,91 @@ class Security(Base):
         self.assertEqual(st, 401)
 
 
+
+# ====================================================================== Clearing history
+class ClearHistory(Base):
+    def ids(self, c, scope="mine"):
+        return [r["id"] for r in c.ok("GET", f"/api/requests?scope={scope}")["requests"]]
+
+    def finished(self, d):
+        """One rescue handed over, one cancelled, one still open."""
+        done = self.new(transport="help")
+        self.op.ok("POST", f"/api/requests/{done}/decision", {"decision": "accept"})
+        d.ok("POST", f"/api/requests/{done}/transport/claim")
+        d.ok("POST", f"/api/requests/{done}/start")
+        d.ok("POST", f"/api/requests/{done}/arrived")
+        self.op.ok("POST", f"/api/requests/{done}/complete")
+        gone = self.new()
+        self.helper.ok("POST", f"/api/requests/{gone}/cancel", {"reason": "duplicate"})
+        live = self.new()
+        return done, gone, live
+
+    def test_clear_notifications_only_mine(self):
+        d = self.driver()
+        rid = self.new(transport="help")
+        self.op.ok("POST", f"/api/requests/{rid}/decision", {"decision": "accept"})      # the helper is told
+        self.assertTrue(kinds(self.helper) and kinds(d) and kinds(self.op))
+        out = self.helper.ok("POST", "/api/notifications/clear")
+        self.assertGreater(out["cleared"], 0)
+        self.assertEqual(kinds(self.helper), [])
+        self.assertTrue(kinds(d), "the driver keeps theirs")
+        self.assertTrue(kinds(self.op), "the operator keeps theirs")
+        self.assertEqual(self.helper.ok("POST", "/api/notifications/clear")["cleared"], 0)
+        rid2 = self.new()                                                        # new updates still arrive
+        self.op.ok("POST", f"/api/requests/{rid2}/decision", {"decision": "accept"})
+        self.assertTrue(kinds(self.helper))
+        for c in (d, self.op, self.w.admin):
+            c.ok("POST", "/api/notifications/clear")
+            self.assertEqual(kinds(c), [])
+
+    def test_helper_clears_finished_rescues_only(self):
+        d = self.driver()
+        done, gone, live = self.finished(d)
+        out = self.helper.ok("POST", "/api/me/clear-history")
+        self.assertEqual(out["cleared"], 2)
+        self.assertEqual(self.ids(self.helper), [live])                          # still in progress: kept
+        self.assertEqual(self.helper.ok("GET", f"/api/requests/{done}")["status"], "COMPLETED")  # still openable
+        self.assertIn(done, self.ids(d))                                         # the driver's list is untouched
+        self.assertIn(done, self.ids(self.w.admin, "all"))                       # DUSIB keeps everything
+        self.assertEqual(self.helper.ok("POST", "/api/me/clear-history")["cleared"], 0)
+        with self.w.app.db.read() as tx:                                         # nothing deleted
+            self.assertEqual(tx.one("SELECT COUNT(*) AS n FROM requests")["n"], 3)
+            self.assertGreater(tx.one("SELECT COUNT(*) AS n FROM events WHERE request_id = ?", (done,))["n"], 0)
+
+    def test_driver_clears_their_finished_rides(self):
+        d = self.driver()
+        done, _, _ = self.finished(d)
+        self.assertIn(done, self.ids(d))
+        self.assertEqual(d.ok("POST", "/api/me/clear-history")["cleared"], 1)
+        self.assertNotIn(done, self.ids(d))
+        self.assertIn(done, self.ids(self.helper))
+
+    def test_operator_clears_answered_requests_but_not_open_ones(self):
+        d = self.driver()
+        done, _, live = self.finished(d)
+        declined = self.new()
+        self.op.ok("POST", f"/api/requests/{declined}/decision", {"decision": "reject", "reason": "no_beds"})
+        before = self.ids(self.op, "shelter")
+        self.assertTrue({done, declined, live} <= set(before), before)
+        self.op.ok("POST", "/api/me/clear-history")
+        after = self.ids(self.op, "shelter")
+        self.assertIn(live, after)                                               # still waiting for their answer
+        self.assertNotIn(done, after)
+        self.assertNotIn(declined, after)                                        # now another shelter's job
+        self.assertIn(declined, self.ids(self.helper))
+
+    def test_a_cleared_rescue_that_comes_back_is_not_hidden(self):
+        """Only finished rescues are hidden, so an open one can never disappear from someone's list."""
+        live = self.new()
+        self.helper.ok("POST", "/api/me/clear-history")
+        self.assertIn(live, self.ids(self.helper))
+
+    def test_must_be_signed_in(self):
+        anon = Client(self.w.app)
+        self.assertEqual(anon.call("POST", "/api/notifications/clear", {})[0], 401)
+        self.assertEqual(anon.call("POST", "/api/me/clear-history", {})[0], 401)
+        self.assertEqual(self.helper.call("POST", "/api/notifications/clear", {}, csrf=False)[0], 403)
+
+
 if __name__ == "__main__":
     unittest.main()

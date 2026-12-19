@@ -76,6 +76,8 @@ Errors look like `{"error": "code", "message": "Human readable"}` with an HTTP s
 | GET | `/api/stream` | Server-Sent Events, signed in. Event data: `{"type":"notification", "notification":{…}}`, `{"type":"request","id","version"}` (refetch it), `{"type":"shelters"}` (availability changed). Keep-alive every 20 s. |
 | GET | `/api/notifications?after=` | catch up after being offline |
 | POST | `/api/notifications/read` | mark all read |
+| POST | `/api/notifications/clear` | delete all of your own notifications; returns `{cleared}` |
+| POST | `/api/me/clear-history` | hide finished (handed over or cancelled) rescues from your own lists; rescues in progress stay, nothing is deleted for anyone else; returns `{cleared}` |
 
 ## Demo mode only (`DEMO_MODE=true`)
 
