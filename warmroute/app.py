@@ -34,7 +34,7 @@ def seed_shelters(db) -> int:
                 tx.q("""INSERT INTO shelters(id, name, capacity, agency, type, purpose, groups, district, lat, lng,
                         location_source, source_url, active, in_latest_report, created_at, updated_at)
                         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,1,0,?,?)""",
-                     (s["id"], s["name"], s["capacity"], s["agency"], s["type"], s["purpose"],
+                     (s["id"], s["name"].strip().rstrip(".").strip(), s["capacity"], s["agency"], s["type"], s["purpose"],
                       dumps(s["groups"]) if s["groups"] else None, s["district"], s["lat"], s["lng"],
                       "dusib-detail-page" if s["lat"] is not None else None, s["sourceUrl"], now, now))
                 added += 1

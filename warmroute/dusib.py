@@ -111,7 +111,7 @@ def parse_range_report(html: str) -> dict:
         counts = cells[5:5 + 2 * len(dates)]
         shelters.append({
             "code": cells[1],
-            "name": cells[2],
+            "name": cells[2].strip().rstrip(".").strip(),   # some names end in "." and sentences add their own
             "capacity": _int(cells[3]),
             "agency": cells[4],
             "type": section,

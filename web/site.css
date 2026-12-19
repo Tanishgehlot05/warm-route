@@ -261,7 +261,7 @@
 .service-site .hero-map .map-key {border-bottom-color:#6c779d;}
 .service-site .hero-map :is(.map-reset,.map-key button):not([aria-pressed="true"]) {border-color:#7883ab;color:#f3f4ff;}
 .service-site .hero-map :is(.map-reset,.map-key button):not([aria-pressed="true"]):not(:disabled):hover {background:#3a456e;}
-.service-site a.map-skip {color:#e1e5fc;}
+.service-site .hero-map a.map-skip,.service-site .hero-map a.map-skip:visited {color:#e1e5fc;}
 .service-site .hero-map .lamp.available {background:#80ddc0;}
 .service-site .route-steps::before {background:#8690be;}
 .service-site .route-steps li::before {border-color:#5262a5;color:#35438a;}
@@ -303,7 +303,8 @@
 /* The opening fact: computed from the stored DUSIB report, never typed in. */
 .service-site .live-fact {margin:0 0 16px;max-width:36ch;font-size:1.12rem;line-height:1.45;color:var(--wr-ink);}
 .service-site .live-fact strong {font-weight:700;}
-.service-site .live-fact .fact-number {display:block;font-size:clamp(2rem,6vw,2.75rem);line-height:1.05;letter-spacing:-.01em;margin-bottom:4px;}
+.service-site .live-fact .fact-number {display:block;font-size:clamp(2.25rem,5vw,3.25rem);font-weight:670;font-stretch:94%;line-height:1;letter-spacing:-.02em;margin-bottom:8px;white-space:nowrap;}
+.service-site .hero .live-fact + h1 {font-size:clamp(1.25rem,2vw,1.5rem);font-stretch:100%;letter-spacing:0;line-height:1.25;margin:0 0 8px;color:var(--wr-muted);}
 .service-site .live-fact .fact-source {display:block;margin-top:.25rem;color:var(--wr-muted);font-size:.9rem;}
 .service-site .live-fact.stale {color:var(--wr-warn-text);}
 

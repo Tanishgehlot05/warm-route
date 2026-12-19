@@ -24,6 +24,10 @@ Everything updates live for everyone involved (Server-Sent Events, with polling 
 |---|---|
 | ![New rescue](docs/screenshots/new-rescue-phone.png) | ![Rerouting](docs/screenshots/rerouting-phone.png) |
 
+| Demo intro | Demo with the AWS activity strip (local run with fake AWS clients, so every call is tagged "fake") |
+|---|---|
+| ![Demo intro](docs/screenshots/demo-intro.png) | ![AWS activity strip](docs/screenshots/demo-aws-strip.png) |
+
 ## Contents
 
 - [Run it](#run-it)

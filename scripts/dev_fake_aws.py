@@ -34,6 +34,9 @@ def main() -> int:
     app = App(s, aws_factory=FakeAws())
     httpd = serve(app, s.host, s.port)
     print(f"WarmRoute with FAKE AWS clients on http://localhost:{s.port} (no real AWS calls)")
+    token = app.bootstrap_token()
+    if token:
+        print(f"First run: create the administrator at http://localhost:{s.port}/app#/setup/{token}")
     if s.background_jobs:
         app.start_background()
     try:

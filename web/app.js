@@ -670,7 +670,7 @@
     const me = S.me;
     const rides = !!me.transportOptIn;
     const km = esc(S.cfg.transportRadiusKm);
-    const v = setView('<section class="role-hero helper-hero"><div><p class="role-kicker">Helper</p><h1 class="page-title">Seen someone out in the cold?</h1>' +
+    const v = setView('<section class="role-hero helper-hero"><div><p class="role-kicker">Helper</p><h1 class="page-title">Report someone sleeping out in the cold</h1>' +
       '<p class="lead">Mark where they are. WarmRoute asks the nearest shelter, and you or a helper who offered rides takes them once a bed is confirmed.</p>' +
       '<p class="hint">If someone is unconscious, injured or in danger, call <a href="tel:112">112</a> first.</p></div>' +
       '<a class="btn btn-primary btn-big shift-action" href="#/new">Report someone who needs shelter</a></section>' +
