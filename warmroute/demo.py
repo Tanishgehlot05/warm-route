@@ -117,6 +117,10 @@ def setup(app) -> dict:
             name = operator_name(i)
             if row["name"] != name:
                 tx.q("UPDATE users SET name = ?, updated_at = ? WHERE id = ?", (name, now, row["id"]))
+        # Demo operators and Helper 2 are opted in to texts so the demo shows SNS. In demo mode a
+        # text never goes to an account's phone: only to DEMO_SMS_SINK numbers or the demo topic.
+        tx.q("UPDATE users SET sms_opt_in = 1 WHERE COALESCE(sms_opt_in, 0) = 0 AND (phone = ? OR (role = 'operator' AND phone LIKE '900000%'))",
+             (HELPER_2["phone"],))
     return {"created": made}
 
 

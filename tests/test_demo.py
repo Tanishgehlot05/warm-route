@@ -32,6 +32,16 @@ class DemoMode(unittest.TestCase):
         out = demo.session(self.app, name)
         return Client(self.app, out["token"])
 
+    def test_demo_cast_is_opted_in_to_texts(self):
+        """So the demo shows SNS; demo texts only ever go to sink numbers or the demo topic."""
+        with self.app.db.read() as tx:
+            h2 = tx.one("SELECT sms_opt_in FROM users WHERE phone = ?", (demo.HELPER_2["phone"],))
+            h1 = tx.one("SELECT sms_opt_in FROM users WHERE phone = ?", (demo.HELPER_1["phone"],))
+            ops = tx.all("SELECT sms_opt_in FROM users WHERE role = 'operator' AND phone LIKE '900000%'")
+        self.assertEqual(h2["sms_opt_in"], 1)
+        self.assertFalse(h1["sms_opt_in"])
+        self.assertTrue(ops and all(o["sms_opt_in"] == 1 for o in ops))
+
     def test_cast_and_replayed_night(self):
         st = demo.state(self.app)
         self.assertGreater(st["operators"], 10)

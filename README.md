@@ -9,12 +9,12 @@ Every winter, people sleep on Delhi's pavements while beds in the city's night s
 WarmRoute turns that into one flow:
 
 1. A helper pins the person's location (phone GPS, adjustable; manual fallback), adds the group size, an optional photo with consent, and notes.
-2. The nearest suitable shelter **by road** is asked. Shelters are ranked with the Google Maps Routes API using bed availability from the official DUSIB occupancy report.
-3. That shelter's **operator** accepts or declines with a reason. A decline never ends the rescue: the next shelter is asked at once, measured from where the person is **now**, so this works mid-journey too.
+2. The nearest suitable shelter **by road** is asked. Shelters are ranked by road distance (Amazon Location Service, or Google Routes as a second choice) using bed availability from the official DUSIB occupancy report.
+3. That shelter's **operator** accepts or declines with a reason. A decline never ends the rescue: the next shelter is asked at once, measured from where the person is **now**, so it also works during the trip.
 4. The helper takes them, or asks for a ride. Only helpers who offered rides inside a 3 km circle hear about it, never the reporter, and without photos or names. The first to accept is assigned atomically.
 5. The driver's location is shared during the trip and stops on arrival. The rescue closes when the operator confirms the handover.
 
-Everything updates live for everyone involved (Server-Sent Events, with polling as backup).
+Everything updates live for everyone involved (Server-Sent Events, with polling as backup). On AWS, alerts are also spoken in Hindi (Amazon Polly) and, for people who opt in, sent as SMS.
 
 | Public page with live DUSIB data | Operator answering a request |
 |---|---|
@@ -30,6 +30,7 @@ Everything updates live for everyone involved (Server-Sent Events, with polling 
 - [Configuration](#configuration)
 - [Roles and first-time setup](#roles-and-first-time-setup)
 - [Demo mode](#demo-mode)
+- [AWS](#aws)
 - [How the official data is used](#how-the-official-data-is-used)
 - [Architecture](#architecture)
 - [Testing](#testing)
@@ -40,7 +41,13 @@ Everything updates live for everyone involved (Server-Sent Events, with polling 
 
 ## Run it
 
-Needs **Python 3.10 or newer** and nothing else: no packages, no database server, no build step.
+The core app needs **Python 3.10 or newer** and nothing else: no packages, no database server, no build step. The optional AWS features also need boto3:
+
+```bash
+pip install -r requirements.txt
+```
+
+Without boto3, or with `AWS_ENABLED` unset, the app runs exactly as before and the demo says "AWS not configured on this machine".
 
 - **Windows:** double-click `start.bat`
 - **Mac / Linux:** `./start.sh`
@@ -56,7 +63,9 @@ Copy `.env.example` to `.env`. The important settings:
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `GOOGLE_MAPS_API_KEY` | none | Server-side key for the **Routes API** (road distance, ETA, route line, and turn-by-turn directions by bike, car, bus/metro or on foot). Without it, WarmRoute says road routing is unavailable and orders shelters by straight-line distance, clearly labelled. It never draws a made-up route. |
+| `ROUTING_PROVIDER` | `auto` | `auto` tries Amazon Location Service (when AWS is on), then Google, then straight-line distance, and labels which one was used. `aws`, `google` or `none` pick one. |
+| `GOOGLE_MAPS_API_KEY` | none | Server-side key for the **Routes API** (road distance, ETA, route line, and turn-by-turn directions by bike, car, bus/metro or on foot). With no routing provider, WarmRoute says road routing is unavailable and orders shelters by straight-line distance, clearly labelled. It never draws a made-up route. |
+| `AWS_ENABLED` | `false` | Turns on the AWS features in [AWS](#aws). Each one also has its own switch. |
 | `DIRECTIONS_OSM_URL` | `https://routing.openstreetmap.de` | Free turn-by-turn directions (bike, car, walking) when there is no Google key. Bus and metro directions need the Google key; without it the panel shows a labelled straight-line estimate and an "Open in Google Maps" link. Set to `off` to send nothing to this service. |
 | `PUBLIC_URL` | none | Public https address, used in invite links and for secure cookies. |
 | `DATA_DIR` | `./data` | SQLite database and photos. Back this folder up. |
@@ -108,17 +117,41 @@ In demo mode `/` is a gateway with two buttons: **Enter WarmRoute** opens the no
 4. The operator accepts; Helper 2 claims the ride, starts the trip and presses **Simulate the drive** (only Helper 2's phone has it).
 5. Helper 2 arrives and the operator confirms the handover.
 
-**Reset demo** clears every rescue, notification and photo, unloads the three phones and returns to the intro, so the next run starts from the same place. A reset from another tab, or reloading the page, also returns to the intro.
+Under the phones, the **AWS activity** strip shows each AWS call as it happens (see [AWS](#aws)). On a machine without AWS it says "AWS not configured on this machine" and the demo works the same.
+
+**Reset demo** clears every rescue, notification and photo and the AWS strip, unloads the three phones and returns to the intro, so the next run starts from the same place. A reset from another tab, or reloading the page, also returns to the intro.
 
 **Sound:** each kind of update has its own short tone (a new request for an operator, a ride offer for a helper who offered rides, an accepted shelter or found driver, a reroute after a decline, an arrival or handover). The header has a sound on/off switch and **Test sound**. If a browser still blocks audio in a phone, that phone shows "Tap to enable sound". Outside the demo the app plays the same tones after the person's first tap or key press.
 
 What is real and what is simulated:
 
 - **Real:** the shelters, their map locations and DUSIB's own occupancy count. Demo mode replays a saved copy of the official report (`warmroute/demo_data/dusib_snapshot.html`, read from delhishelterboard.in; it holds no staff names or phone numbers) instead of reading it live, and every screen names the night it is from.
-- **Simulated:** the people, their phones' GPS and the drive (a straight line, so the drive works without a Google key). Every demo phone carries a yellow "Demo" ribbon.
+- **Simulated:** the people, their phones' GPS and the drive (a straight line, so the drive works without a routing provider). Every demo phone carries a yellow "Demo" ribbon.
 - Demo accounts: Helper 1 (Asha) 9000000101 / `demo-helper-1`, Helper 2 (Rahul, offers rides) 9000000102 / `demo-helper-2`, and an operator with a made-up name for every shelter within 4 km of the pickup (password `demo-operator`). The demo pages never show these numbers or passwords. An operator that does not answer is skipped after 90 seconds.
 
 Never switch demo mode on for a real deployment: it lets anyone sign in as the demo accounts, and `/demo` and `/api/demo/*` exist only while it is on.
+
+## AWS
+
+Every AWS feature is optional and does a real job. Each call has a 3-second connect timeout, a 5-second read timeout and at most one retry. If anything is missing or a call fails, the rescue carries on the way it does without AWS, and the screen says so.
+
+| Service | What it does | Main site | Demo | If it fails |
+|---|---|---|---|---|
+| Amazon Location Service (routes) | road distance and time to each candidate shelter, the route line, turn-by-turn directions by car, scooter or on foot | yes | yes | Google (if a key is set), then straight-line distance, labelled; an email alert after 10 minutes on fallback |
+| Amazon S3 | private rescue photos (deleted after 8 days), the raw DUSIB report archive, the spoken-alert cache, database backups every 6 hours | yes | photos and archive replay | photos: the request can be sent without one; archive: the bundled snapshot or the last good data |
+| Amazon SNS | email alerts to the team (escalated rescue, DUSIB data stale for 3 hours, routing on fallback for 10 minutes); SMS to operators and ride-giving helpers who opt in | yes | demo texts go to the demo topic or your own numbers only | the in-app alert still arrives; texts are never the only alert |
+| Amazon Polly | the new-request and ride-needed alerts spoken in Hindi after the chime | yes | yes, 40 an hour | a beep |
+| Amazon Rekognition | blocks explicit or violent photos; asks "Send anyway?" if no person is seen | yes | yes | the photo is accepted |
+| Amazon CloudWatch | JSON logs, metrics (rescues, accepts, declines, timeouts, reroutes, escalations, time to accept, DUSIB data age, fallbacks, AWS errors), dashboard, alarms | yes | yes | nothing visible changes |
+| AWS Lambda + EventBridge Scheduler | a health check from outside every 5 minutes; email on a change of state | yes | yes | the alarm treats a missing check as down |
+| Systems Manager | settings in Parameter Store; Session Manager instead of SSH | yes | yes | the app uses its environment variables |
+| EC2, EBS, CloudFront, Data Lifecycle Manager | one instance with two containers, SQLite on its own volume, HTTPS, daily snapshots | yes | yes | |
+
+The demo has an **AWS activity** strip under the phones: the last 8 AWS calls, newest first, with the service, the call, the time it took and whether it worked. **Reset demo** clears it. `/api/demo/aws-activity` exists only in demo mode.
+
+Nothing personal goes to an AWS service beyond what its job needs: coordinates to Location, the photo to Rekognition and S3, a fixed alert sentence to Polly, and the phone number of a person who opted in to SNS. Logs and metrics carry no names, phone numbers or coordinates.
+
+Set-up from an empty AWS account: [docs/AWS_SETUP.md](docs/AWS_SETUP.md). The whole stack is one CloudFormation template, [`infra/template.yaml`](infra/template.yaml). To run the app locally with every AWS feature on against fake clients (no account needed): `python scripts/dev_fake_aws.py`.
 
 ## How the official data is used
 
@@ -139,12 +172,16 @@ Source: [DUSIB night shelter occupancy report](https://www.delhishelterboard.in/
  index.html  public page  ── HTTP ──▶   server.py    ThreadingHTTPServer, static files
  app.html    the app      ── JSON ──▶   api.py       routes, cookie session, CSRF header, roles
    Leaflet map            ◀── SSE ───   notify.py    stored notifications + live event hub
-   GPS, photo shrinking                 workflow.py  rescue state machine: holds, reroutes,    ──▶ Google Routes API
-                                                     atomic claims, timeouts                         (matrix + route)
+   GPS, photo shrinking                 workflow.py  rescue state machine: holds, reroutes,    ──▶ Amazon Location Service
+                                                     atomic claims, timeouts                         or Google Routes API
                                         views.py     what each person may see
                                         dusib.py     occupancy report reader (every 30 min)    ──▶ delhishelterboard.in
                                         db.py        SQLite (WAL), versioned rows, audit log
-                                        photos.py    photo files outside the web root
+                                        photos.py    photos on disk or in S3, Rekognition check ──▶ S3, Rekognition
+                                        alerts.py    ops email, opt-in SMS                     ──▶ SNS
+                                        speech.py    spoken Hindi alerts                       ──▶ Polly
+                                        awsx.py      the only boto3 user: timeouts, ring of
+                                                     the last 100 calls, Parameter Store
 ```
 
 Request state has three independent parts, validated on the server, and the displayed status is derived from them:
@@ -161,7 +198,7 @@ Displayed statuses: REQUEST_CREATED, OPERATOR_PENDING, TRANSPORT_REQUIRED, TRANS
 python -m unittest discover -s tests -t . -v
 ```
 
-The suite uses the standard library only. It drives the real application through its API layer with two boundaries replaced: a deterministic road router instead of Google, and DUSIB reports written in the site's own markup instead of the live site. One test parses a trimmed copy of the real DUSIB page. The twelve required scenarios:
+The suite uses the standard library only (boto3 is not needed). It drives the real application through its API layer with the outside world replaced: a deterministic road router, DUSIB reports written in the site's own markup instead of the live site, and fake AWS clients (`tests/fakeaws.py`) for every AWS feature, including timeouts and refused calls. One test parses a trimmed copy of the real DUSIB page. The twelve required scenarios:
 
 | # | Scenario | Test class |
 |---|---|---|
@@ -182,13 +219,15 @@ The suite also covers operator timeouts, bed holds, cancellation, roles and perm
 
 ## Deployment
 
-See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md): a single server or container behind HTTPS, a `Dockerfile`, backups, and the AWS plan.
+- On AWS: [docs/AWS_SETUP.md](docs/AWS_SETUP.md), step by step, with [`infra/template.yaml`](infra/template.yaml).
+- Anywhere else: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md): one server or container behind HTTPS, the `Dockerfile`, `docker-compose.yml` (real on 8080, demo on 8081) and backups.
 
 ## Limitations
 
-- **Road routing needs a Google key.** Without `GOOGLE_MAPS_API_KEY` the app falls back to straight-line ordering and says so on every screen; no route line is drawn. The Google integration follows the documented Routes API but has not yet been run against a live key.
-- **Map display uses Leaflet with OpenStreetMap tiles**, not Google map tiles. Routes, distances and ETAs come from Google; the navigate button opens Google Maps.
-- **Alerts reach open browsers** (live stream plus system notifications while the tab is open or in the background). There is no push once the browser is closed, so operators should keep the dashboard open during shifts. SMS or Web Push is the next step.
+- **Road routing needs a provider.** Without AWS or a Google key the app falls back to straight-line ordering and says so on every screen; no route line is drawn. The AWS and Google integrations follow the documented APIs and were tested against fakes; neither has been run against a live account by this team yet.
+- **The AWS features have not been deployed to a real account yet.** [docs/AWS_SETUP.md](docs/AWS_SETUP.md) step 13 lists what to check on the first deploy (Hindi voice availability, routing coverage in Delhi, metric extraction).
+- **Map display uses Leaflet with OpenStreetMap tiles.** The navigate button opens Google Maps.
+- **Alerts reach open browsers** (live stream plus system notifications while the tab is open or in the background). There is no push once the browser is closed, so operators should keep the dashboard open during shifts. SMS (opt-in) is a backup: it can arrive late or not at all, and in India it needs DLT registration.
 - **Shelter locations:** 186 of the 369 shelters in the shipped list have no coordinates yet; administrators set them in the Shelters screen.
 - DUSIB counts are from the previous night and can be wrong; the operator's answer is what counts.
 - Single-server design (SQLite). Fine for a city pilot; a large deployment would move to PostgreSQL and a shared event bus.
@@ -201,7 +240,7 @@ An AI coding assistant was used for research, code, tests and documentation. The
 
 - Shelter list and occupancy counts: Delhi Urban Shelter Improvement Board (DUSIB), delhishelterboard.in.
 - Map: [Leaflet](https://leafletjs.com) (BSD-2-Clause, vendored in `web/vendor/leaflet`); map data © OpenStreetMap contributors.
-- Routing: Google Maps Platform Routes API.
+- Routing: Amazon Location Service; Google Maps Platform Routes API as a second choice.
 - Typeface: Anek Latin by Ek Type (SIL Open Font License, `web/fonts/OFL.txt`).
 - WarmRoute code: MIT licence (`LICENSE`).
 

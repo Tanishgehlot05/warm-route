@@ -5,15 +5,15 @@ WarmRoute is one Python process that serves the website, the API and the live ev
 ## What a production deployment needs
 
 1. **HTTPS.** Phones only share GPS and the camera with secure pages, and the session cookie must be `Secure`. Put WarmRoute behind a reverse proxy or load balancer that terminates TLS, set `PUBLIC_URL=https://your-domain`, and set `TRUST_PROXY=true` so client IPs (for login rate limiting) and the scheme are read from `X-Forwarded-*`.
-2. **A Google Maps Platform key** with only the Routes API enabled, restricted to the server's outbound IP, in `GOOGLE_MAPS_API_KEY`.
+2. **A road routing provider**: AWS credentials with Amazon Location Service (`AWS_ENABLED=true`), or a Google Maps Platform key with only the Routes API enabled, restricted to the server's outbound IP, in `GOOGLE_MAPS_API_KEY`, or both.
 3. **A map tile service.** OpenStreetMap's public tiles are for light use only. Point `TILE_URL` at your own tile server or a commercial provider, and update `TILE_ATTRIBUTION`.
-4. **Backups of `DATA_DIR`.** Use SQLite's online backup, which is safe while the server runs: `sqlite3 data/warmroute.db ".backup backup.db"`. Copy `data/photos/` too. Photos are deleted 7 days after a rescue closes.
+4. **Backups of `DATA_DIR`.** Use SQLite's online backup, which is safe while the server runs: `sqlite3 data/warmroute.db ".backup backup.db"`, or `scripts/backup.sh` to copy a compressed backup to S3. Copy `data/photos/` too (not needed with `PHOTO_STORE=s3`). Photos are deleted 7 days after a rescue closes.
 5. **Long-lived connections.** The live stream (`/api/stream`) is a long HTTP response. Set proxy read timeouts above 60 s and disable response buffering for that path (nginx: `proxy_buffering off;`). The server sends a keep-alive every 20 s.
 
 ## Single server (any Linux VM)
 
 ```bash
-git clone https://github.com/Tanishgehlot05/warm-route.git && cd warm-route
+git clone https://github.com/deepakscorelab/warmroute.git && cd warmroute
 cp .env.example .env    # set GOOGLE_MAPS_API_KEY, PUBLIC_URL, TRUST_PROXY=true
 python3 run.py --host 127.0.0.1 --port 8080
 ```
@@ -46,19 +46,17 @@ docker run -d --name warmroute -p 8080:8080 -v warmroute-data:/data --env-file .
 docker logs warmroute   # shows the first-run setup link
 ```
 
-## AWS plan (for the hackathon submission; not yet deployed)
+The real site and the demo side by side (8080 and 8081, separate data folders; settings in `.env.real` and `.env.demo`):
 
-The smallest faithful AWS deployment keeps the single-process design:
+```bash
+docker compose up -d --build
+```
 
-| Need | AWS service |
-|---|---|
-| Run the container | Amazon ECS on Fargate (1 task) or App Runner, or one EC2 instance |
-| HTTPS and a domain | Application Load Balancer with an ACM certificate (idle timeout raised to 3600 s for the stream) |
-| Persistent data | EFS volume mounted at `/data` (or EBS on EC2), with AWS Backup |
-| Google key and settings | Secrets Manager or SSM Parameter Store, injected as environment variables |
-| Logs and alarms | CloudWatch Logs; an alarm on repeated "DUSIB refresh failed" lines |
+## AWS
 
-A later, scaled-out version would move storage to Amazon RDS for PostgreSQL, photos to a private S3 bucket served through short-lived links, the occupancy refresh to an EventBridge-scheduled Lambda, and live updates to API Gateway WebSockets.
+The AWS deployment keeps the single-process design: one EC2 instance runs the real site and the demo as two containers, SQLite lives on its own EBS volume, and CloudFront provides HTTPS. Everything is in one CloudFormation template, [`infra/template.yaml`](../infra/template.yaml), and [AWS_SETUP.md](AWS_SETUP.md) walks through it from an empty account.
+
+The AWS features inside the app (Amazon Location routing, S3 photos and archive, SNS alerts and texts, Polly spoken alerts, Rekognition photo checks, CloudWatch metrics, Parameter Store settings) work on any host with AWS credentials and `pip install -r requirements.txt`; see the AWS section of the README.
 
 ## Operating notes
 
