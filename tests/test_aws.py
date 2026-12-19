@@ -371,6 +371,20 @@ class Texts(AwsBase):
         self.assertEqual(len(texts), 2)
         self.assertTrue(any(e.get("note") == "text not sent: rate limit" for e in awsx.activity()))
 
+    def test_dlt_ids_go_with_each_text(self):
+        self.w.settings.sms_dlt_entity_id = "1101000000000000001"
+        self.w.settings.sms_dlt_template_operator = "1107000000000000011"
+        self.w.settings.sms_dlt_template_helper = "1107000000000000022"
+        op = self.w.ops["032"]
+        op.ok("PATCH", "/api/me", {"smsOptIn": True})
+        self.create(self.w.helper())
+        attrs = [p for p in self.publishes() if "PhoneNumber" in p][0]["MessageAttributes"]
+        self.assertEqual(attrs["AWS.MM.SMS.EntityId"]["StringValue"], "1101000000000000001")
+        self.assertEqual(attrs["AWS.MM.SMS.TemplateId"]["StringValue"], "1107000000000000011")
+        t = alerts.Texts(self.w.app.db, self.w.settings)
+        self.assertEqual(t.sms_attributes("transport_offer")["AWS.MM.SMS.TemplateId"]["StringValue"],
+                         "1107000000000000022")
+
     def test_daily_cap(self):
         t = alerts.Texts(self.w.app.db, self.w.settings)
         self.w.settings.sms_per_day = 1

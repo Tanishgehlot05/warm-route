@@ -101,6 +101,10 @@ class Settings:
     sms_per_user_per_hour: int = 6
     sms_per_day: int = 100
     demo_sms_sink: str = ""                   # demo mode: comma-separated numbers that may receive texts
+    sms_dlt_entity_id: str = ""               # India DLT: registered entity ID (sent with every SMS)
+    sms_dlt_template_operator: str = ""       # India DLT: template ID for the "new request" text to operators
+    sms_dlt_template_helper: str = ""         # India DLT: template ID for the "ride needed" text to helpers
+    sms_sender_id: str = ""                   # India DLT: registered header (sender ID), optional
     polly_enabled: bool = False
     polly_voice: str = "Kajal"                # a Hindi-capable voice; checked with DescribeVoices at first use
     polly_engine: str = "neural"
@@ -166,6 +170,10 @@ class Settings:
         s.sms_per_user_per_hour = _int("SMS_PER_USER_PER_HOUR", s.sms_per_user_per_hour)
         s.sms_per_day = _int("SMS_PER_DAY", s.sms_per_day)
         s.demo_sms_sink = (os.environ.get("DEMO_SMS_SINK") or "").strip()
+        s.sms_dlt_entity_id = (os.environ.get("SMS_DLT_ENTITY_ID") or "").strip()
+        s.sms_dlt_template_operator = (os.environ.get("SMS_DLT_TEMPLATE_OPERATOR") or "").strip()
+        s.sms_dlt_template_helper = (os.environ.get("SMS_DLT_TEMPLATE_HELPER") or "").strip()
+        s.sms_sender_id = (os.environ.get("SMS_SENDER_ID") or "").strip()
         s.polly_enabled = _bool("POLLY_ENABLED", s.polly_enabled)
         s.polly_voice = (os.environ.get("POLLY_VOICE") or s.polly_voice).strip()
         s.polly_engine = (os.environ.get("POLLY_ENGINE") or s.polly_engine).strip()

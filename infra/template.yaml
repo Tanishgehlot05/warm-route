@@ -1,0 +1,1089 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  WarmRoute on one EC2 instance: the real site (port 8080) and the demo (port 8081) in Docker,
+  SQLite on an EBS volume, two CloudFront distributions, S3 for photos/archive/backups, SNS alerts,
+  Parameter Store settings, CloudWatch logs/dashboard/alarms, a health-check Lambda every 5 minutes
+  and daily EBS snapshots. Region: ap-south-1 (Mumbai) is the intended region.
+
+Metadata:
+  AWS::CloudFormation::Interface:
+    ParameterGroups:
+      - Label: { default: "Code" }
+        Parameters: [RepoUrl, RepoBranch]
+      - Label: { default: "Alerts" }
+        Parameters: [AlertEmail, DemoTextsEmail, EnableSms]
+      - Label: { default: "Server" }
+        Parameters: [InstanceType, DataVolumeSize, CloudFrontPrefixListId, CacheStaticFiles, PriceClass, MetricsTransport]
+
+Parameters:
+  RepoUrl:
+    Type: String
+    Default: https://github.com/deepakscorelab/warmroute.git
+    Description: Public Git URL the instance clones and builds.
+  RepoBranch:
+    Type: String
+    Default: main
+  AlertEmail:
+    Type: String
+    AllowedPattern: "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$"
+    Description: Operations alerts (escalations, stale DUSIB data, routing fallback, site down). Confirm the subscription email AWS sends.
+  DemoTextsEmail:
+    Type: String
+    Default: ""
+    Description: Optional. Receives the demo's "texts" by email instead of SMS. Leave empty for none.
+  EnableSms:
+    Type: String
+    AllowedValues: ["false", "true"]
+    Default: "false"
+    Description: Allow the real site to send SMS to opted-in operators and helpers (read the SMS section of docs/AWS_SETUP.md first).
+  InstanceType:
+    Type: String
+    AllowedValues: [t4g.small, t3.small]
+    Default: t4g.small
+    Description: t4g.small (ARM, cheaper) or t3.small (x86).
+  DataVolumeSize:
+    Type: Number
+    Default: 20
+    MinValue: 8
+    MaxValue: 200
+    Description: Size in GiB of the EBS volume mounted at /data (both SQLite databases and local files).
+  CloudFrontPrefixListId:
+    Type: String
+    AllowedPattern: "^pl-[0-9a-f]+$"
+    Description: ID of the managed prefix list com.amazonaws.global.cloudfront.origin-facing in this region (docs/AWS_SETUP.md shows the command).
+  CacheStaticFiles:
+    Type: String
+    AllowedValues: ["false", "true"]
+    Default: "true"
+    Description: Cache /vendor/* and /fonts/* at CloudFront. Everything else is never cached.
+  PriceClass:
+    Type: String
+    AllowedValues: [PriceClass_100, PriceClass_200, PriceClass_All]
+    Default: PriceClass_200
+    Description: PriceClass_200 includes edge locations in India.
+  MetricsTransport:
+    Type: String
+    AllowedValues: [emf, api]
+    Default: emf
+    Description: emf writes metric lines to the logs; api sends one PutMetricData call a minute. Switch to api if no WarmRoute metrics appear (see docs/AWS_SETUP.md).
+  AmiArm64:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64
+  AmiX86:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
+
+Conditions:
+  IsArm: !Equals [!Ref InstanceType, t4g.small]
+  HasDemoEmail: !Not [!Equals [!Ref DemoTextsEmail, ""]]
+  SmsOn: !Equals [!Ref EnableSms, "true"]
+  CacheStatic: !Equals [!Ref CacheStaticFiles, "true"]
+  IsUsEast1: !Equals [!Ref "AWS::Region", us-east-1]
+
+Resources:
+  # ------------------------------------------------------------------ S3
+  PhotoBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 }
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules: [{ ObjectOwnership: BucketOwnerEnforced }]
+      LifecycleConfiguration:
+        Rules:
+          - Id: photos-expire-after-8-days
+            Status: Enabled
+            ExpirationInDays: 8
+            AbortIncompleteMultipartUpload: { DaysAfterInitiation: 1 }
+
+  ArchiveBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 }
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules: [{ ObjectOwnership: BucketOwnerEnforced }]
+      LifecycleConfiguration:
+        Rules:
+          - Id: spoken-alert-cache-30-days
+            Status: Enabled
+            Prefix: polly-cache/
+            ExpirationInDays: 30
+          - Id: dusib-archive-to-infrequent-access
+            Status: Enabled
+            Prefix: archive/
+            Transitions:
+              - { StorageClass: STANDARD_IA, TransitionInDays: 90 }
+          - Id: abort-uploads
+            Status: Enabled
+            AbortIncompleteMultipartUpload: { DaysAfterInitiation: 1 }
+
+  BackupBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 }
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules: [{ ObjectOwnership: BucketOwnerEnforced }]
+      VersioningConfiguration: { Status: Enabled }
+      LifecycleConfiguration:
+        Rules:
+          - Id: backups-30-days
+            Status: Enabled
+            Prefix: backups/
+            ExpirationInDays: 30
+            NoncurrentVersionExpiration: { NoncurrentDays: 7 }
+            AbortIncompleteMultipartUpload: { DaysAfterInitiation: 1 }
+
+  PhotoBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref PhotoBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: TlsOnly
+            Effect: Deny
+            Principal: "*"
+            Action: "s3:*"
+            Resource: [!GetAtt PhotoBucket.Arn, !Sub "${PhotoBucket.Arn}/*"]
+            Condition: { Bool: { "aws:SecureTransport": "false" } }
+
+  ArchiveBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref ArchiveBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: TlsOnly
+            Effect: Deny
+            Principal: "*"
+            Action: "s3:*"
+            Resource: [!GetAtt ArchiveBucket.Arn, !Sub "${ArchiveBucket.Arn}/*"]
+            Condition: { Bool: { "aws:SecureTransport": "false" } }
+
+  BackupBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref BackupBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: TlsOnly
+            Effect: Deny
+            Principal: "*"
+            Action: "s3:*"
+            Resource: [!GetAtt BackupBucket.Arn, !Sub "${BackupBucket.Arn}/*"]
+            Condition: { Bool: { "aws:SecureTransport": "false" } }
+
+  # ------------------------------------------------------------------ SNS
+  AlertTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      DisplayName: WarmRoute alerts
+      Subscription:
+        - { Protocol: email, Endpoint: !Ref AlertEmail }
+
+  DemoTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      DisplayName: WarmRoute demo texts
+
+  DemoTopicEmail:
+    Type: AWS::SNS::Subscription
+    Condition: HasDemoEmail
+    Properties:
+      TopicArn: !Ref DemoTopic
+      Protocol: email
+      Endpoint: !Ref DemoTextsEmail
+
+  # ------------------------------------------------------------------ logs
+  RealLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/warmroute/${AWS::StackName}/real"
+      RetentionInDays: 30
+
+  DemoLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/warmroute/${AWS::StackName}/demo"
+      RetentionInDays: 30
+
+  HealthLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/${AWS::StackName}-healthcheck"
+      RetentionInDays: 30
+
+  # ------------------------------------------------------------------ instance role
+  InstanceRole:
+    Type: AWS::IAM::Role
+    Properties:
+      Description: WarmRoute EC2 instance. Least privilege; see docs/aws/instance-role-policy.json.
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: ec2.amazonaws.com }
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore
+      Policies:
+        - PolicyName: warmroute-app
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: Routing
+                Effect: Allow
+                Action: [geo-routes:CalculateRouteMatrix, geo-routes:CalculateRoutes]
+                Resource: !Sub "arn:${AWS::Partition}:geo-routes:${AWS::Region}::provider/default"
+              - Sid: Photos
+                Effect: Allow
+                Action: [s3:PutObject, s3:GetObject, s3:DeleteObject]
+                Resource: [!Sub "${PhotoBucket.Arn}/photos/*", !Sub "${PhotoBucket.Arn}/demo/photos/*"]
+              - Sid: ArchiveObjects
+                Effect: Allow
+                Action: [s3:PutObject, s3:GetObject]
+                Resource: [!Sub "${ArchiveBucket.Arn}/archive/dusib/*", !Sub "${ArchiveBucket.Arn}/polly-cache/*"]
+              - Sid: ArchiveList
+                Effect: Allow
+                Action: s3:ListBucket
+                Resource: !GetAtt ArchiveBucket.Arn
+                Condition: { StringLike: { "s3:prefix": ["archive/dusib/*"] } }
+              - Sid: Backups
+                Effect: Allow
+                Action: s3:PutObject
+                Resource: !Sub "${BackupBucket.Arn}/backups/*"
+              - Sid: Topics
+                Effect: Allow
+                Action: sns:Publish
+                Resource: [!Ref AlertTopic, !Ref DemoTopic]
+              - Sid: Speech
+                Effect: Allow
+                Action: [polly:SynthesizeSpeech, polly:DescribeVoices]
+                Resource: "*"
+              - Sid: PhotoChecks
+                Effect: Allow
+                Action: [rekognition:DetectModerationLabels, rekognition:DetectLabels]
+                Resource: "*"
+              - Sid: Settings
+                Effect: Allow
+                Action: ssm:GetParametersByPath
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/warmroute/real"
+                  - !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/warmroute/real/*"
+                  - !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/warmroute/demo"
+                  - !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/warmroute/demo/*"
+              - Sid: Logs
+                Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: [!Sub "${RealLogGroup.Arn}", !Sub "${DemoLogGroup.Arn}"]
+              - Sid: Metrics
+                Effect: Allow
+                Action: cloudwatch:PutMetricData
+                Resource: "*"
+                Condition: { StringEquals: { "cloudwatch:namespace": WarmRoute } }
+              - !If
+                - SmsOn
+                - Sid: SmsToPhoneNumbers
+                  Effect: Allow
+                  Action: sns:Publish
+                  Resource: "*"   # SMS to a phone number has no resource ARN
+                - !Ref AWS::NoValue
+
+  InstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      Roles: [!Ref InstanceRole]
+
+  # ------------------------------------------------------------------ network and instance
+  WebSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: WarmRoute real (8080) and demo (8081), from CloudFront only. No SSH; use Session Manager.
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 8080
+          ToPort: 8081
+          SourcePrefixListId: !Ref CloudFrontPrefixListId
+          Description: CloudFront origin-facing servers
+      Tags:
+        - { Key: Name, Value: !Sub "${AWS::StackName}-web" }
+
+  ElasticIp:
+    Type: AWS::EC2::EIP
+    Properties:
+      Domain: vpc
+      Tags:
+        - { Key: Name, Value: !Sub "${AWS::StackName}" }
+
+  LaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        MetadataOptions:
+          HttpEndpoint: enabled
+          HttpTokens: required
+          HttpPutResponseHopLimit: 2
+
+  Instance:
+    Type: AWS::EC2::Instance
+    DependsOn:
+      - SsmRealPublicUrl
+      - SsmRealDemoUrl
+      - SsmRealTrustProxy
+      - SsmRealRoutingProvider
+      - SsmRealPhotoStore
+      - SsmRealPhotoBucket
+      - SsmRealArchiveBucket
+      - SsmRealBackupBucket
+      - SsmRealAlertTopic
+      - SsmRealSms
+      - SsmRealPolly
+      - SsmRealRekognition
+      - SsmRealEmf
+      - SsmRealMetricsTransport
+      - SsmRealLogFormat
+      - SsmDemoPublicUrl
+      - SsmDemoDemoUrl
+      - SsmDemoTrustProxy
+      - SsmDemoRoutingProvider
+      - SsmDemoPhotoStore
+      - SsmDemoPhotoBucket
+      - SsmDemoArchiveBucket
+      - SsmDemoDemoTopic
+      - SsmDemoSms
+      - SsmDemoPolly
+      - SsmDemoRekognition
+      - SsmDemoEmf
+      - SsmDemoMetricsTransport
+      - SsmDemoLogFormat
+      - SsmDemoArchiveNight
+    Properties:
+      LaunchTemplate:
+        LaunchTemplateId: !Ref LaunchTemplate
+        Version: !GetAtt LaunchTemplate.LatestVersionNumber
+      ImageId: !If [IsArm, !Ref AmiArm64, !Ref AmiX86]
+      InstanceType: !Ref InstanceType
+      IamInstanceProfile: !Ref InstanceProfile
+      SecurityGroupIds: [!GetAtt WebSecurityGroup.GroupId]
+      PropagateTagsToVolumeOnCreation: true
+      BlockDeviceMappings:
+        - DeviceName: /dev/xvda
+          Ebs: { VolumeSize: 16, VolumeType: gp3, Encrypted: true, DeleteOnTermination: true }
+        - DeviceName: /dev/sdf
+          Ebs: { VolumeSize: !Ref DataVolumeSize, VolumeType: gp3, Encrypted: true, DeleteOnTermination: false }
+      Tags:
+        - { Key: Name, Value: !Sub "${AWS::StackName}" }
+        - { Key: warmroute-snapshots, Value: daily }
+      UserData:
+        Fn::Base64: !Sub |
+          #!/bin/bash
+          # WarmRoute first boot: Docker, the /data volume, the code, two containers, the backup timer.
+          set -euxo pipefail
+          dnf install -y docker git
+          command -v aws || dnf install -y awscli-2
+          systemctl enable --now docker
+
+          # /data: the second EBS volume. Formatted only if it has no filesystem yet.
+          ROOT_DISK=$(lsblk -no PKNAME "$(findmnt -no SOURCE /)")
+          DEV=""
+          for i in $(seq 1 60); do
+            DEV=$(lsblk -dpno NAME,TYPE | awk -v r="/dev/$ROOT_DISK" '$2=="disk" && $1!=r {print $1; exit}')
+            [ -n "$DEV" ] && break
+            sleep 2
+          done
+          [ -n "$DEV" ] || { echo "data volume not found"; exit 1; }
+          blkid "$DEV" || mkfs.xfs "$DEV"
+          UUID=$(blkid -s UUID -o value "$DEV")
+          mkdir -p /data
+          grep -q "$UUID" /etc/fstab || echo "UUID=$UUID /data xfs defaults,nofail 0 2" >> /etc/fstab
+          mount -a
+          mkdir -p /data/real /data/demo
+          chown -R 10001:10001 /data/real /data/demo
+
+          # The run script: used now, after a settings change and after a code update.
+          cat > /usr/local/bin/warmroute-run <<'RUN'
+          #!/bin/bash
+          # Usage: sudo warmroute-run [--update]   (--update pulls the latest code first)
+          set -euo pipefail
+          if [ "${!1:-}" = "--update" ]; then git -C /opt/warmroute pull --ff-only; fi
+          docker build -t warmroute:latest /opt/warmroute
+          for NAME in real demo; do
+            if [ "$NAME" = real ]; then PORT=8080; DEMO=false; GROUP="${RealLogGroup}"; else PORT=8081; DEMO=true; GROUP="${DemoLogGroup}"; fi
+            docker rm -f "warmroute-$NAME" 2>/dev/null || true
+            docker run -d --name "warmroute-$NAME" --restart always \
+              -p "$PORT:$PORT" -v "/data/$NAME:/data" \
+              -e PORT="$PORT" -e DATA_DIR=/data -e DEMO_MODE="$DEMO" \
+              -e AWS_ENABLED=true -e AWS_REGION="${AWS::Region}" -e SSM_PREFIX="/warmroute/$NAME/" \
+              --log-driver awslogs --log-opt awslogs-region="${AWS::Region}" \
+              --log-opt awslogs-group="$GROUP" --log-opt awslogs-stream="$NAME-$(hostname)" \
+              warmroute:latest
+          done
+          RUN
+          chmod 755 /usr/local/bin/warmroute-run
+
+          rm -rf /opt/warmroute
+          git clone --depth 1 --branch "${RepoBranch}" "${RepoUrl}" /opt/warmroute
+          /usr/local/bin/warmroute-run
+
+          # Database backups to S3 every 6 hours.
+          mkdir -p /etc/warmroute
+          echo "BACKUP_BUCKET=${BackupBucket}" > /etc/warmroute/backup.env
+          echo "AWS_DEFAULT_REGION=${AWS::Region}" >> /etc/warmroute/backup.env
+          cp /opt/warmroute/infra/systemd/warmroute-backup.service /opt/warmroute/infra/systemd/warmroute-backup.timer /etc/systemd/system/
+          systemctl daemon-reload
+          systemctl enable --now warmroute-backup.timer
+
+  ElasticIpAssociation:
+    Type: AWS::EC2::EIPAssociation
+    Properties:
+      AllocationId: !GetAtt ElasticIp.AllocationId
+      InstanceId: !Ref Instance
+
+  # ------------------------------------------------------------------ CloudFront
+  # The origin is the Elastic IP's public DNS name, built from the address, so the
+  # distributions do not depend on the instance and the instance can be told their URLs.
+  RealDistribution:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Comment: !Sub "${AWS::StackName} real site"
+        Enabled: true
+        HttpVersion: http2and3
+        IPV6Enabled: true
+        PriceClass: !Ref PriceClass
+        Origins:
+          - Id: ec2-real
+            DomainName: !Join ["", ["ec2-", !Join ["-", !Split [".", !Ref ElasticIp]], ".", !If [IsUsEast1, "compute-1", !Sub "${AWS::Region}.compute"], ".amazonaws.com"]]
+            CustomOriginConfig:
+              HTTPPort: 8080
+              OriginProtocolPolicy: http-only
+              OriginReadTimeout: 60
+              OriginKeepaliveTimeout: 5
+        DefaultCacheBehavior:
+          TargetOriginId: ec2-real
+          ViewerProtocolPolicy: redirect-to-https
+          AllowedMethods: [GET, HEAD, OPTIONS, PUT, POST, PATCH, DELETE]
+          CachedMethods: [GET, HEAD]
+          Compress: true
+          CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad          # Managed-CachingDisabled
+          OriginRequestPolicyId: 216adef6-5c7f-47e4-b989-5492eafa07d3  # Managed-AllViewer
+        CacheBehaviors: !If
+          - CacheStatic
+          - - PathPattern: /vendor/*
+              TargetOriginId: ec2-real
+              ViewerProtocolPolicy: redirect-to-https
+              Compress: true
+              CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6      # Managed-CachingOptimized
+            - PathPattern: /fonts/*
+              TargetOriginId: ec2-real
+              ViewerProtocolPolicy: redirect-to-https
+              Compress: true
+              CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6
+          - !Ref AWS::NoValue
+        ViewerCertificate: { CloudFrontDefaultCertificate: true }
+
+  DemoDistribution:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Comment: !Sub "${AWS::StackName} demo"
+        Enabled: true
+        HttpVersion: http2and3
+        IPV6Enabled: true
+        PriceClass: !Ref PriceClass
+        Origins:
+          - Id: ec2-demo
+            DomainName: !Join ["", ["ec2-", !Join ["-", !Split [".", !Ref ElasticIp]], ".", !If [IsUsEast1, "compute-1", !Sub "${AWS::Region}.compute"], ".amazonaws.com"]]
+            CustomOriginConfig:
+              HTTPPort: 8081
+              OriginProtocolPolicy: http-only
+              OriginReadTimeout: 60
+              OriginKeepaliveTimeout: 5
+        DefaultCacheBehavior:
+          TargetOriginId: ec2-demo
+          ViewerProtocolPolicy: redirect-to-https
+          AllowedMethods: [GET, HEAD, OPTIONS, PUT, POST, PATCH, DELETE]
+          CachedMethods: [GET, HEAD]
+          Compress: true
+          CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad
+          OriginRequestPolicyId: 216adef6-5c7f-47e4-b989-5492eafa07d3
+        CacheBehaviors: !If
+          - CacheStatic
+          - - PathPattern: /vendor/*
+              TargetOriginId: ec2-demo
+              ViewerProtocolPolicy: redirect-to-https
+              Compress: true
+              CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6
+            - PathPattern: /fonts/*
+              TargetOriginId: ec2-demo
+              ViewerProtocolPolicy: redirect-to-https
+              Compress: true
+              CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6
+          - !Ref AWS::NoValue
+        ViewerCertificate: { CloudFrontDefaultCertificate: true }
+
+  # ------------------------------------------------------------------ Parameter Store
+  # One JSON-free parameter per setting; the app reads /warmroute/<env>/ at start.
+  # Change a value in the console, then run "sudo warmroute-run" on the instance.
+  SsmRealPublicUrl:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: /warmroute/real/PUBLIC_URL
+      Type: String
+      Value: !Sub "https://${RealDistribution.DomainName}"
+
+  SsmRealDemoUrl:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: /warmroute/real/DEMO_URL
+      Type: String
+      Value: !Sub "https://${DemoDistribution.DomainName}/demo"
+
+  SsmRealTrustProxy:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: /warmroute/real/TRUST_PROXY
+      Type: String
+      Value: "true"
+
+  SsmRealRoutingProvider:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: /warmroute/real/ROUTING_PROVIDER
+      Type: String
+      Value: auto
+
+  SsmRealPhotoStore:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: /warmroute/real/PHOTO_STORE
+      Type: String
+      Value: s3
+
+  SsmRealPhotoBucket:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: /warmroute/real/PHOTO_BUCKET
+      Type: String
+      Value: !Ref PhotoBucket
+
+  SsmRealArchiveBucket:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: /warmroute/real/ARCHIVE_BUCKET
+      Type: String
+      Value: !Ref ArchiveBucket
+
+  SsmRealBackupBucket:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: /warmroute/real/BACKUP_BUCKET
+      Type: String
+      Value: !Ref BackupBucket
+
+  SsmRealAlertTopic:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: /warmroute/real/SNS_ALERT_TOPIC_ARN
+      Type: String
+      Value: !Ref AlertTopic
+
+  SsmRealSms:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: /warmroute/real/SMS_ENABLED
+      Type: String
+      Value: !Ref EnableSms
+
+  SsmRealPolly:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: /warmroute/real/POLLY_ENABLED
+      Type: String
+      Value: "true"
+
+  SsmRealRekognition:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: /warmroute/real/REKOGNITION_ENABLED
+      Type: String
+      Value: "true"
+
+  SsmRealEmf:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: /warmroute/real/EMF_METRICS
+      Type: String
+      Value: "true"
+
+  SsmRealMetricsTransport:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: /warmroute/real/METRICS_TRANSPORT
+      Type: String
+      Value: !Ref MetricsTransport
+
+  SsmRealLogFormat:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: /warmroute/real/LOG_FORMAT
+      Type: String
+      Value: json
+
+  SsmDemoPublicUrl:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: /warmroute/demo/PUBLIC_URL
+      Type: String
+      Value: !Sub "https://${DemoDistribution.DomainName}"
+
+  SsmDemoDemoUrl:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: /warmroute/demo/DEMO_URL
+      Type: String
+      Value: !Sub "https://${DemoDistribution.DomainName}/demo"
+
+  SsmDemoTrustProxy:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: /warmroute/demo/TRUST_PROXY
+      Type: String
+      Value: "true"
+
+  SsmDemoRoutingProvider:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: /warmroute/demo/ROUTING_PROVIDER
+      Type: String
+      Value: auto
+
+  SsmDemoPhotoStore:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: /warmroute/demo/PHOTO_STORE
+      Type: String
+      Value: s3
+
+  SsmDemoPhotoBucket:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: /warmroute/demo/PHOTO_BUCKET
+      Type: String
+      Value: !Ref PhotoBucket
+
+  SsmDemoArchiveBucket:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: /warmroute/demo/ARCHIVE_BUCKET
+      Type: String
+      Value: !Ref ArchiveBucket
+
+  SsmDemoDemoTopic:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: /warmroute/demo/SNS_DEMO_TOPIC_ARN
+      Type: String
+      Value: !Ref DemoTopic
+
+  SsmDemoSms:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: /warmroute/demo/SMS_ENABLED
+      Type: String
+      Value: "true"
+
+  SsmDemoPolly:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: /warmroute/demo/POLLY_ENABLED
+      Type: String
+      Value: "true"
+
+  SsmDemoRekognition:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: /warmroute/demo/REKOGNITION_ENABLED
+      Type: String
+      Value: "true"
+
+  SsmDemoEmf:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: /warmroute/demo/EMF_METRICS
+      Type: String
+      Value: "true"
+
+  SsmDemoMetricsTransport:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: /warmroute/demo/METRICS_TRANSPORT
+      Type: String
+      Value: !Ref MetricsTransport
+
+  SsmDemoLogFormat:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: /warmroute/demo/LOG_FORMAT
+      Type: String
+      Value: json
+
+  SsmDemoArchiveNight:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: /warmroute/demo/DEMO_ARCHIVE_NIGHT
+      Type: String
+      Value: latest
+
+  HealthState:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: /warmroute/health/state
+      Type: String
+      Value: "{}"
+      Description: Last state seen by the health-check Lambda (written by the Lambda).
+
+  # ------------------------------------------------------------------ health check
+  HealthRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: lambda.amazonaws.com }
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: warmroute-healthcheck
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !Sub "${HealthLogGroup.Arn}"
+              - Effect: Allow
+                Action: cloudwatch:PutMetricData
+                Resource: "*"
+                Condition: { StringEquals: { "cloudwatch:namespace": WarmRoute } }
+              - Effect: Allow
+                Action: sns:Publish
+                Resource: !Ref AlertTopic
+              - Effect: Allow
+                Action: [ssm:GetParameter, ssm:PutParameter]
+                Resource: !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/warmroute/health/state"
+
+  HealthFunction:
+    Type: AWS::Lambda::Function
+    DependsOn: HealthLogGroup
+    Properties:
+      FunctionName: !Sub "${AWS::StackName}-healthcheck"
+      Description: Checks /api/health and /api/status of the real site and the demo every 5 minutes.
+      Runtime: python3.12
+      Handler: index.handler
+      Timeout: 30
+      MemorySize: 128
+      Role: !GetAtt HealthRole.Arn
+      Environment:
+        Variables:
+          TARGETS: !Sub '{"real": "https://${RealDistribution.DomainName}", "demo": "https://${DemoDistribution.DomainName}"}'
+          ALERT_TOPIC_ARN: !Ref AlertTopic
+          STATE_PARAM: /warmroute/health/state
+      Code:
+        ZipFile: |
+          """WarmRoute outside health check, run every 5 minutes by EventBridge Scheduler.
+
+          For each URL in TARGETS ({"real": "https://...", "demo": "..."}): GET /api/health and
+          /api/status, publish HealthOk and DusibAgeMinutes (namespace WarmRoute, dimension
+          Environment) and send one SNS message when the state changes (ok, stale, down).
+          The last state is kept in the SSM parameter STATE_PARAM. No personal data is read.
+          This file is also inlined in infra/template.yaml; a test keeps the two equal.
+          """
+          import json
+          import os
+          import urllib.error
+          import urllib.request
+
+          import boto3
+
+
+          def fetch(url):
+              try:
+                  req = urllib.request.Request(url, headers={"User-Agent": "WarmRoute-healthcheck"})
+                  with urllib.request.urlopen(req, timeout=5) as r:
+                      return r.status == 200, json.loads(r.read(20000)), "HTTP %d" % r.status
+              except urllib.error.HTTPError as e:
+                  return False, None, "HTTP %d" % e.code
+              except Exception as e:
+                  return False, None, type(e).__name__
+
+
+          def check(base):
+              base = base.rstrip("/")
+              ok_h, _, why_h = fetch(base + "/api/health")
+              ok_s, st, why_s = fetch(base + "/api/status")
+              up = ok_h and ok_s and bool(st and st.get("ok"))
+              return {"up": up, "why": why_h if not ok_h else why_s,
+                      "stale": bool(st and st.get("stale")), "age": st.get("dusibAgeMinutes") if st else None}
+
+
+          def state_of(r):
+              return "down" if not r["up"] else ("stale" if r["stale"] else "ok")
+
+
+          MESSAGES = {
+              "down": "WarmRoute ({env}) is not answering at {base} ({why}). Check the EC2 instance and the log group.",
+              "stale": "WarmRoute ({env}) is up but its DUSIB data is stale ({age} minutes old). Free-bed numbers are hidden.",
+              "ok": "WarmRoute ({env}) is healthy again at {base}.",
+          }
+
+
+          def handler(event=None, context=None, clients=None):
+              targets = json.loads(os.environ.get("TARGETS") or "{}")
+              topic = os.environ.get("ALERT_TOPIC_ARN", "")
+              param = os.environ.get("STATE_PARAM", "")
+              c = clients or {}
+              cw = c.get("cloudwatch") or boto3.client("cloudwatch")
+              sns = c.get("sns") or boto3.client("sns")
+              ssm = c.get("ssm") or boto3.client("ssm")
+              try:
+                  before = json.loads(ssm.get_parameter(Name=param)["Parameter"]["Value"]) if param else {}
+              except Exception:
+                  before = {}
+              after, results, data = dict(before), {}, []
+              for env, base in targets.items():
+                  r = results[env] = check(base)
+                  dims = [{"Name": "Environment", "Value": env}]
+                  data.append({"MetricName": "HealthOk", "Dimensions": dims, "Value": 1 if r["up"] else 0, "Unit": "Count"})
+                  if r["age"] is not None:
+                      data.append({"MetricName": "DusibAgeMinutes", "Dimensions": dims, "Value": float(r["age"]), "Unit": "None"})
+                  now = after[env] = state_of(r)
+                  if now != before.get(env, "ok") and topic:
+                      msg = MESSAGES[now].format(env=env, base=base, why=r["why"], age=r["age"])
+                      sns.publish(TopicArn=topic, Subject="[WarmRoute %s] health: %s" % (env, now), Message=msg)
+              if data:
+                  cw.put_metric_data(Namespace="WarmRoute", MetricData=data)
+              if param and after != before:
+                  try:
+                      ssm.put_parameter(Name=param, Value=json.dumps(after), Type="String", Overwrite=True)
+                  except Exception as e:
+                      print("could not save state: " + type(e).__name__)
+              print(json.dumps(results))
+              return {"results": results}
+
+  SchedulerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: scheduler.amazonaws.com }
+            Action: sts:AssumeRole
+            Condition: { StringEquals: { "aws:SourceAccount": !Ref AWS::AccountId } }
+      Policies:
+        - PolicyName: invoke-healthcheck
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: lambda:InvokeFunction
+                Resource: !GetAtt HealthFunction.Arn
+
+  HealthSchedule:
+    Type: AWS::Scheduler::Schedule
+    Properties:
+      Description: WarmRoute health check every 5 minutes
+      ScheduleExpression: rate(5 minutes)
+      FlexibleTimeWindow: { Mode: "OFF" }
+      State: ENABLED
+      Target:
+        Arn: !GetAtt HealthFunction.Arn
+        RoleArn: !GetAtt SchedulerRole.Arn
+        RetryPolicy: { MaximumRetryAttempts: 0 }
+
+  # ------------------------------------------------------------------ alarms
+  RealDownAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: The real site failed two health checks in a row (or the health check stopped running).
+      Namespace: WarmRoute
+      MetricName: HealthOk
+      Dimensions: [{ Name: Environment, Value: real }]
+      Statistic: Minimum
+      Period: 300
+      EvaluationPeriods: 2
+      Threshold: 1
+      ComparisonOperator: LessThanThreshold
+      TreatMissingData: breaching
+      AlarmActions: [!Ref AlertTopic]
+      OKActions: [!Ref AlertTopic]
+
+  DusibStaleAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: The real site's DUSIB data is more than 3 hours old.
+      Namespace: WarmRoute
+      MetricName: DusibAgeMinutes
+      Dimensions: [{ Name: Environment, Value: real }]
+      Statistic: Maximum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 180
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertTopic]
+
+  EscalationsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: Three or more rescue requests were escalated (no shelter accepted) within an hour.
+      Namespace: WarmRoute
+      MetricName: Escalations
+      Dimensions: [{ Name: Environment, Value: real }]
+      Statistic: Sum
+      Period: 3600
+      EvaluationPeriods: 1
+      Threshold: 3
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertTopic]
+
+  RoutingFallbackAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: More than 10 routing fallbacks to straight-line distance in 15 minutes.
+      Namespace: WarmRoute
+      MetricName: RoutingFallbacks
+      Dimensions: [{ Name: Environment, Value: real }]
+      Statistic: Sum
+      Period: 900
+      EvaluationPeriods: 1
+      Threshold: 10
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertTopic]
+
+  InstanceRecoveryAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: The instance failed its system status check; EC2 recovers it onto new hardware.
+      Namespace: AWS/EC2
+      MetricName: StatusCheckFailed_System
+      Dimensions: [{ Name: InstanceId, Value: !Ref Instance }]
+      Statistic: Maximum
+      Period: 60
+      EvaluationPeriods: 2
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      AlarmActions:
+        - !Sub "arn:${AWS::Partition}:automate:${AWS::Region}:ec2:recover"
+        - !Ref AlertTopic
+
+  Dashboard:
+    Type: AWS::CloudWatch::Dashboard
+    Properties:
+      DashboardName: !Sub "${AWS::StackName}"
+      DashboardBody: !Sub |
+        {"widgets": [
+          {"type": "metric", "x": 0, "y": 0, "width": 8, "height": 6, "properties": {"title": "Health check (1 = up)", "region": "${AWS::Region}", "stat": "Minimum", "period": 300,
+            "metrics": [["WarmRoute", "HealthOk", "Environment", "real"], ["WarmRoute", "HealthOk", "Environment", "demo"]]}},
+          {"type": "metric", "x": 8, "y": 0, "width": 8, "height": 6, "properties": {"title": "DUSIB data age (minutes)", "region": "${AWS::Region}", "stat": "Maximum", "period": 300,
+            "metrics": [["WarmRoute", "DusibAgeMinutes", "Environment", "real"], ["WarmRoute", "DusibDataAgeMinutes", "Environment", "real"]],
+            "annotations": {"horizontal": [{"label": "3 hours", "value": 180}]}}},
+          {"type": "metric", "x": 16, "y": 0, "width": 8, "height": 6, "properties": {"title": "Rescues (real)", "region": "${AWS::Region}", "stat": "Sum", "period": 3600,
+            "metrics": [["WarmRoute", "RescuesCreated", "Environment", "real"], ["WarmRoute", "OperatorAccepted", "Environment", "real"], ["WarmRoute", "OperatorDeclined", "Environment", "real"], ["WarmRoute", "OperatorTimeout", "Environment", "real"], ["WarmRoute", "Escalations", "Environment", "real"], ["WarmRoute", "Reroutes", "Environment", "real"]]}},
+          {"type": "metric", "x": 0, "y": 6, "width": 8, "height": 6, "properties": {"title": "Seconds until a shelter accepts (real)", "region": "${AWS::Region}", "period": 3600,
+            "metrics": [["WarmRoute", "SecondsToShelterAccept", "Environment", "real", {"stat": "Average"}], ["WarmRoute", "SecondsToShelterAccept", "Environment", "real", {"stat": "Maximum"}]]}},
+          {"type": "metric", "x": 8, "y": 6, "width": 8, "height": 6, "properties": {"title": "Routing fallbacks and DUSIB refresh failures", "region": "${AWS::Region}", "stat": "Sum", "period": 900,
+            "metrics": [["WarmRoute", "RoutingFallbacks", "Environment", "real"], ["WarmRoute", "DusibRefreshFailures", "Environment", "real"]]}},
+          {"type": "metric", "x": 16, "y": 6, "width": 8, "height": 6, "properties": {"title": "Failed AWS calls by service", "region": "${AWS::Region}", "stat": "Sum", "period": 900,
+            "metrics": [[{"expression": "SEARCH('{WarmRoute,Environment,Service} MetricName=\"AwsCallErrors\"', 'Sum', 900)", "id": "e1"}]]}},
+          {"type": "metric", "x": 0, "y": 12, "width": 12, "height": 6, "properties": {"title": "Instance CPU", "region": "${AWS::Region}", "stat": "Average", "period": 300,
+            "metrics": [["AWS/EC2", "CPUUtilization", "InstanceId", "${Instance}"]]}}
+        ]}
+
+  # ------------------------------------------------------------------ snapshots
+  DlmRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: dlm.amazonaws.com }
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSDataLifecycleManagerServiceRole
+
+  SnapshotPolicy:
+    Type: AWS::DLM::LifecyclePolicy
+    Properties:
+      Description: WarmRoute daily EBS snapshots - keep 7
+      State: ENABLED
+      ExecutionRoleArn: !GetAtt DlmRole.Arn
+      PolicyDetails:
+        ResourceTypes: [VOLUME]
+        TargetTags:
+          - { Key: warmroute-snapshots, Value: daily }
+        Schedules:
+          - Name: daily-0200-ist
+            CopyTags: true
+            CreateRule:
+              Interval: 24
+              IntervalUnit: HOURS
+              Times: ["20:30"]
+            RetainRule:
+              Count: 7
+
+Outputs:
+  RealSiteUrl:
+    Description: The real site
+    Value: !Sub "https://${RealDistribution.DomainName}"
+  DemoUrl:
+    Description: The demo
+    Value: !Sub "https://${DemoDistribution.DomainName}/demo"
+  ElasticIp:
+    Value: !Ref ElasticIp
+  InstanceId:
+    Value: !Ref Instance
+  SessionManager:
+    Description: Open a shell on the instance (no SSH)
+    Value: !Sub "https://${AWS::Region}.console.aws.amazon.com/systems-manager/session-manager/${Instance}?region=${AWS::Region}"
+  PhotoBucketName:
+    Value: !Ref PhotoBucket
+  ArchiveBucketName:
+    Value: !Ref ArchiveBucket
+  BackupBucketName:
+    Value: !Ref BackupBucket
+  AlertTopicArn:
+    Value: !Ref AlertTopic
+  DemoTopicArn:
+    Value: !Ref DemoTopic
+  DashboardUrl:
+    Value: !Sub "https://${AWS::Region}.console.aws.amazon.com/cloudwatch/home?region=${AWS::Region}#dashboards:name=${AWS::StackName}"

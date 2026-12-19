@@ -157,6 +157,23 @@ class Texts:
             self._day.append(now)
             return True
 
+    def sms_attributes(self, kind: str) -> dict:
+        """Transactional type, plus India's DLT entity and template IDs when they are set.
+
+        Indian carriers drop SMS that do not carry a registered DLT entity and a template
+        that matches the text. The IDs come from SMS_DLT_ENTITY_ID and SMS_DLT_TEMPLATE_OPERATOR
+        / SMS_DLT_TEMPLATE_HELPER (one registered template per text in SMS_TEXT)."""
+        template = {"operator_request": self.s.sms_dlt_template_operator,
+                    "transport_offer": self.s.sms_dlt_template_helper}.get(kind, "")
+        attrs = {"AWS.SNS.SMS.SMSType": {"DataType": "String", "StringValue": "Transactional"}}
+        if self.s.sms_dlt_entity_id:
+            attrs["AWS.MM.SMS.EntityId"] = {"DataType": "String", "StringValue": self.s.sms_dlt_entity_id}
+        if template:
+            attrs["AWS.MM.SMS.TemplateId"] = {"DataType": "String", "StringValue": template}
+        if self.s.sms_sender_id:
+            attrs["AWS.SNS.SMS.SenderID"] = {"DataType": "String", "StringValue": self.s.sms_sender_id}
+        return attrs
+
     def sinks(self) -> list[str]:
         return [n.strip() for n in (self.s.demo_sms_sink or "").split(",") if n.strip().startswith("+")]
 
@@ -176,20 +193,20 @@ class Texts:
                 awsx.skipped("sns", "Publish", "text not sent: rate limit")
                 continue
             if self.s.demo_mode:
-                queued += self._demo_send(text)
+                queued += self._demo_send(text, kind)
             else:
                 number = u["phone"] if u["phone"].startswith("+") else "+91" + u["phone"][-10:]
-                if _publish({"PhoneNumber": number, "Message": text, "MessageAttributes": {
-                        "AWS.SNS.SMS.SMSType": {"DataType": "String", "StringValue": "Transactional"}}}, "text to a person"):
+                if _publish({"PhoneNumber": number, "Message": text, "MessageAttributes": self.sms_attributes(kind)},
+                            "text to a person"):
                     queued += 1
         return queued
 
-    def _demo_send(self, text: str) -> int:
+    def _demo_send(self, text: str, kind: str) -> int:
         """Demo: never a real user's phone. The sink numbers, or else the demo topic."""
         n = 0
         for number in self.sinks():
-            if _publish({"PhoneNumber": number, "Message": "[demo] " + text, "MessageAttributes": {
-                    "AWS.SNS.SMS.SMSType": {"DataType": "String", "StringValue": "Transactional"}}}, "demo text to the sink number"):
+            if _publish({"PhoneNumber": number, "Message": "[demo] " + text, "MessageAttributes": self.sms_attributes(kind)},
+                        "demo text to the sink number"):
                 n += 1
         if not n and self.s.sns_demo_topic_arn:
             if _publish({"TopicArn": self.s.sns_demo_topic_arn, "Subject": "[WarmRoute demo] text alert",

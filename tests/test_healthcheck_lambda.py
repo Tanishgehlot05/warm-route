@@ -105,5 +105,19 @@ class HealthLambda(unittest.TestCase):
         self.assertEqual(len(rec.published), 3)
 
 
+class InlineCopy(unittest.TestCase):
+    def test_template_inlines_the_same_code(self):
+        """infra/template.yaml carries the Lambda inline (ZipFile) so the console can deploy it."""
+        import textwrap
+        with open(os.path.join(ROOT, "infra", "template.yaml"), encoding="utf-8") as f:
+            t = f.read()
+        start = t.index("        ZipFile: |\n") + len("        ZipFile: |\n")
+        end = t.index("\n  SchedulerRole:", start)
+        inline = textwrap.dedent(t[start:end]).strip() + "\n"
+        with open(os.path.join(ROOT, "infra", "lambda", "healthcheck.py"), encoding="utf-8") as f:
+            self.assertEqual(inline, f.read())
+        self.assertLess(len(inline), 4096)   # CloudFormation's limit for inline Lambda code
+
+
 if __name__ == "__main__":
     unittest.main()
