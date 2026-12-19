@@ -82,7 +82,7 @@ class LocalBlobs:
 
 
 class S3Blobs:
-    """Private S3 objects under photos/. Server-side encryption is requested on every put."""
+    """Private S3 objects under photos/ (demo/photos/ for the demo). Server-side encryption is requested on every put."""
     name = "s3"
 
     def __init__(self, bucket: str, prefix: str = "photos/"):
@@ -120,7 +120,8 @@ class S3Blobs:
 
 def make_blobs(settings, directory: str):
     if getattr(settings, "photo_store", "local") == "s3" and settings.photo_bucket and awsx.enabled():
-        return S3Blobs(settings.photo_bucket)
+        # The demo shares the bucket but keeps its photos under its own prefix.
+        return S3Blobs(settings.photo_bucket, "demo/photos/" if settings.demo_mode else "photos/")
     return LocalBlobs(directory)
 
 

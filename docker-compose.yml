@@ -1,0 +1,28 @@
+# Two copies of the same image on one machine:
+#   real  on port 8080, data in ./data/real
+#   demo  on port 8081, data in ./data/demo (DEMO_MODE=true, seeded accounts, replayed night)
+# Settings come from .env.real and .env.demo (copy .env.example; never commit them).
+# On EC2 the CloudFormation user data runs the same two containers with docker run.
+services:
+  real:
+    build: .
+    image: warmroute:local
+    restart: always
+    ports: ["8080:8080"]
+    env_file: [{ path: .env.real, required: false }]
+    environment:
+      DATA_DIR: /data
+      PORT: "8080"
+      DEMO_MODE: "false"
+    volumes: ["./data/real:/data"]
+  demo:
+    build: .
+    image: warmroute:local
+    restart: always
+    ports: ["8081:8081"]
+    env_file: [{ path: .env.demo, required: false }]
+    environment:
+      DATA_DIR: /data
+      PORT: "8081"
+      DEMO_MODE: "true"
+    volumes: ["./data/demo:/data"]
