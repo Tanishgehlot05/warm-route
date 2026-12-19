@@ -54,6 +54,8 @@
     opts = opts || {};
     const el = document.createElement("div");
     el.className = "toast" + (opts.bad ? " bad" : "");
+    el.dataset.key = opts.key || title;
+    $$("#toasts .toast").forEach((t) => { if (t.dataset.key === el.dataset.key) t.remove(); });   // the newest replaces the same kind
     el.innerHTML = "<strong>" + esc(title) + "</strong>" + (body ? esc(body) : "") +
       (opts.href ? ' <a href="' + esc(opts.href) + '">Open</a>' : "");
     $("#toasts").appendChild(el);
@@ -1068,7 +1070,11 @@
       if (a.transportSelf && a.transportHelp) out.push('<div class="row2"><button class="btn btn-primary" data-act="self">I will take them</button><button class="btn" data-act="help">Ask nearby drivers</button></div>');
       else if (a.transportSelf) out.push('<button class="btn" data-act="self">I will take them myself instead</button>');
       else if (a.transportHelp) out.push('<button class="btn" data-act="help">I can’t take them: ask nearby drivers</button>');
-      if (a.rebroadcast) out.push('<div class="row2"><select id="radius" aria-label="Search radius">' + [3, 5, 8, 12, 15].map((k) => '<option value="' + k + '"' + (k === 5 ? " selected" : "") + ">Within " + k + " km</option>").join("") +
+      // Offer only circles wider than the one already searched, starting with the next one up.
+      const nowKm = (r.transport && r.transport.radiusKm) || 0;
+      const wider = [3, 5, 8, 12, 15].filter((k) => k > nowKm);
+      const radii = wider.length ? wider : [15];
+      if (a.rebroadcast) out.push('<div class="row2"><select id="radius" aria-label="Search radius">' + radii.map((k, i) => '<option value="' + k + '"' + (i === 0 ? " selected" : "") + ">Within " + k + " km</option>").join("") +
         '</select><button class="btn" data-act="rebroadcast">Ask more drivers</button></div>');
       if (a.start) out.push('<button class="btn btn-primary" data-act="start">Start the trip</button>' +
         (r.shelterState !== "ACCEPTED" ? '<p class="hint warn-text">The shelter hasn’t confirmed yet. Start only if waiting is unsafe; if it declines, you will be rerouted from where you are.</p>' : ""));
@@ -1114,7 +1120,12 @@
         case "help": return done(await act(btn, () => post("/transport", { mode: "help" })));
         case "rebroadcast": {
           const out = await act(btn, () => post("/transport/rebroadcast", { radiusKm: +$("#radius", v).value }));
-          if (out) { toast(out.notified ? out.notified + " more drivers notified" : "No new drivers in that area", ""); done(out.request); }
+          const km = $("#radius", v) ? $("#radius", v).value : "";
+          if (out) {
+            toast(out.notified ? out.notified + " more driver" + (out.notified > 1 ? "s" : "") + " asked within " + km + " km" : "No new drivers within " + km + " km",
+              out.notified ? "" : " Everyone in that area has already been asked. Try a wider circle, or take them yourself.", { key: "rebroadcast" });
+            done(out.request);
+          }
           return;
         }
         case "release": return done(await act(btn, () => post("/transport/release")));
@@ -1188,11 +1199,27 @@
         st.headHtml = headHtml;
       }
       const acts = actionsHtml(r);
-      $("#primary", root).innerHTML = acts ? '<div class="primary-actions">' + acts + "</div>" :
-        (r.access === "offer" ? '<p class="hint">' + (r.offer && r.offer.outcome === "fulfilled" ? "Another volunteer is driving. Thank you." : "This request no longer needs a driver.") + "</p>" : "");
-      $("#track", root).innerHTML = tracker(r);
-      $("#side", root).innerHTML = side(r);
-      $("#below", root).innerHTML = below(r);
+      // The page refreshes every few seconds. Redraw a part only when it changed, and keep what the person
+      // was doing there: an open dropdown, the radius they picked, a section they opened.
+      st.parts = st.parts || {};
+      const put = (sel, html) => {
+        const el = $(sel, root);
+        if (!isNew && st.parts[sel] === html) return;
+        const radius = $("#radius", el), picked = radius && radius.dataset.touched ? radius.value : null;
+        const open = new Set($$("details[open] > summary", el).map((x) => x.textContent));
+        el.innerHTML = html;
+        st.parts[sel] = html;
+        const again = $("#radius", el);
+        if (again && picked && [...again.options].some((o) => o.value === picked)) { again.value = picked; again.dataset.touched = "1"; }
+        $$("details > summary", el).forEach((x) => { if (open.has(x.textContent)) x.parentElement.open = true; });
+      };
+      put("#primary", acts ? '<div class="primary-actions">' + acts + "</div>" :
+        (r.access === "offer" ? '<p class="hint">' + (r.offer && r.offer.outcome === "fulfilled" ? "Another volunteer is driving. Thank you." : "This request no longer needs a driver.") + "</p>" : ""));
+      put("#track", tracker(r));
+      put("#side", side(r));
+      put("#below", below(r));
+      const rad = $("#radius", root);
+      if (rad) rad.onchange = () => { rad.dataset.touched = "1"; };
       $$("[data-act]", root).forEach((b) => b.onclick = () => doAct(b.dataset.act, b));
       drawMap(r);
       if (isNew || !st.nav) {
