@@ -55,7 +55,7 @@ ROUTES: list = []
 
 
 def route(method: str, pattern: str, role: str | None = "any"):
-    """role: None = public, 'any' = signed in, or 'volunteer' / 'operator' / 'admin'."""
+    """role: None = public, 'any' = signed in, or 'volunteer' (= helper account) / 'operator' / 'admin'."""
     rx = re.compile("^" + re.sub(r"\{(\w+)\}", r"(?P<\1>[A-Za-z0-9_\-]+)", pattern) + "$")
 
     def deco(fn):
@@ -204,7 +204,7 @@ def shelters(app, ctx):
 def register(app, ctx):
     body = ctx.json()
     with app.db.tx() as tx:
-        u = accounts.register_volunteer(tx, app.s, body)
+        u = accounts.register_helper(tx, app.s, body)
         ctx.token = auth.create_session(tx, u["id"], app.s.session_days)
     ctx.set_cookies.append(_session_cookie(app, ctx.token))
     ctx.user = u

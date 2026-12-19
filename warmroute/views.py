@@ -1,6 +1,6 @@
 """What each person may see of a request, and which actions they may take.
 
-full     the volunteer who created it, the assigned driver, the operator of the
+full     the helper who created it, the assigned driver, the operator of the
          shelter currently asked (or that admitted them), administrators
 offer    an opted-in helper who was notified: group size, a rough area, distance;
          no photo, no exact point, no names, no notes

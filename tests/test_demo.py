@@ -45,7 +45,7 @@ class DemoMode(unittest.TestCase):
         self.assertEqual(demo.state(self.app)["operators"], st["operators"])
 
     def test_story_decline_reroute_accept_drive_handover(self):
-        helper, vol = self.who("helper"), self.who("volunteer")
+        helper, vol = self.who("helper1"), self.who("helper2")
         pickup = {**{k: demo.PICKUP[k] for k in ("lat", "lng")}, "accuracy": 10, "source": "gps"}
         req = helper.ok("POST", "/api/requests", {"pickup": pickup, "party": {"men": 1}})
         rid, first = req["id"], req["destination"]["shelter"]["id"]
@@ -70,25 +70,65 @@ class DemoMode(unittest.TestCase):
 
     def test_demo_routes_are_off_outside_demo(self):
         self.app.s.demo_mode = False
-        st, _ = Client(self.app).call("POST", "/api/demo/session", {"who": "helper"})
+        st, _ = Client(self.app).call("POST", "/api/demo/session", {"who": "helper1"})
         self.assertEqual(st, 404)
         self.app.s.demo_mode = True
-        st, out = Client(self.app).call("POST", "/api/demo/session", {"who": "helper"})
+        st, out = Client(self.app).call("POST", "/api/demo/session", {"who": "helper1"})
         self.assertEqual(st, 200)
         self.assertTrue(out["token"])
+
+    def test_demo_sessions_are_two_helpers_and_an_operator(self):
+        h1, h2, op = self.who("helper1"), self.who("helper2"), self.who("operator")
+        me1, me2, meo = h1.ok("GET", "/api/me"), h2.ok("GET", "/api/me"), op.ok("GET", "/api/me")
+        self.assertEqual((me1["name"], me1["role"], me1["transportOptIn"]), ("Asha", "volunteer", False))
+        self.assertEqual((me2["name"], me2["role"], me2["transportOptIn"], me2["vehicle"]), ("Rahul", "volunteer", True, "E-rickshaw"))
+        self.assertEqual(meo["role"], "operator")
+        sid = demo.cast(self.app)["operators"][1]["shelterId"]
+        self.assertEqual(self.who("operator:" + sid).ok("GET", "/api/me")["shelter"]["id"], sid)
+        for old in ("volunteer", "helper", "driver", ""):
+            st, out = Client(self.app).call("POST", "/api/demo/session", {"who": old})
+            self.assertEqual((st, out["error"]), (400, "bad_role"), old)
+        st = demo.state(self.app)
+        self.assertIn("helper2Base", st)
+        self.assertNotIn("volunteerBase", st)
+        # The demo passwords work for a normal sign-in too.
+        for person in (demo.HELPER_1, demo.HELPER_2):
+            Client(self.app).ok("POST", "/api/auth/login", {"phone": person["phone"], "password": person["password"]})
+
+    def test_setup_updates_an_older_demo_cast_in_place(self):
+        from warmroute import auth
+        with self.app.db.tx() as tx:   # the old cast: "Helper" and "Volunteer" with the old passwords
+            tx.q("UPDATE users SET name = 'Old helper', password_hash = ?, transport_opt_in = 1 WHERE phone = ?",
+                 (auth.hash_password("demo-helper", 1000), demo.HELPER_1["phone"]))
+            tx.q("UPDATE users SET name = 'Old volunteer', password_hash = ?, transport_opt_in = 0, base_lat = NULL, base_lng = NULL WHERE phone = ?",
+                 (auth.hash_password("demo-volunteer", 1000), demo.HELPER_2["phone"]))
+            n = tx.one("SELECT COUNT(*) AS n FROM users")["n"]
+        demo.setup(self.app)
+        demo.setup(self.app)   # idempotent
+        with self.app.db.read() as tx:
+            self.assertEqual(tx.one("SELECT COUNT(*) AS n FROM users")["n"], n)
+            h1 = tx.one("SELECT * FROM users WHERE phone = ?", (demo.HELPER_1["phone"],))
+            h2 = tx.one("SELECT * FROM users WHERE phone = ?", (demo.HELPER_2["phone"],))
+        self.assertEqual((h1["name"], h1["transport_opt_in"], h1["base_lat"]), ("Asha", 0, None))
+        self.assertEqual((h2["name"], h2["transport_opt_in"], h2["vehicle"], h2["base_lat"]),
+                         ("Rahul", 1, "E-rickshaw", demo.HELPER_2_BASE["lat"]))
+        self.assertTrue(auth.verify_password("demo-helper-1", h1["password_hash"]))
+        self.assertTrue(auth.verify_password("demo-helper-2", h2["password_hash"]))
+        self.assertFalse(auth.verify_password("demo-volunteer", h2["password_hash"]))
 
     # ------------------------------------------------------------ /api/demo/cast (the intro page)
     def test_cast_shape_sorted_and_private(self):
         out = Client(self.app).ok("GET", "/api/demo/cast")
         self.assertEqual(out["replayNight"], "2026-12-17")
         self.assertEqual(out["transportRadiusKm"], self.app.s.transport_radius_km)
-        self.assertEqual(set(out["helper"]), {"name", "place", "lat", "lng"})
-        self.assertEqual(out["helper"]["name"], "Asha")
-        self.assertEqual(out["helper"]["place"], demo.PICKUP["name"])
-        v = out["volunteer"]
+        self.assertNotIn("volunteer", out)
+        self.assertEqual(set(out["helper1"]), {"name", "place", "lat", "lng"})
+        self.assertEqual(out["helper1"]["name"], "Asha")
+        self.assertEqual(out["helper1"]["place"], demo.PICKUP["name"])
+        v = out["helper2"]
         self.assertEqual(set(v), {"name", "vehicle", "place", "lat", "lng", "distanceFromPickupM"})
         self.assertEqual((v["name"], v["vehicle"]), ("Rahul", "E-rickshaw"))
-        expect = util.haversine_m(demo.PICKUP["lat"], demo.PICKUP["lng"], demo.VOLUNTEER_BASE["lat"], demo.VOLUNTEER_BASE["lng"])
+        expect = util.haversine_m(demo.PICKUP["lat"], demo.PICKUP["lng"], demo.HELPER_2_BASE["lat"], demo.HELPER_2_BASE["lng"])
         self.assertAlmostEqual(v["distanceFromPickupM"], expect, delta=1)
         ops = out["operators"]
         self.assertEqual(len(ops), demo.state(self.app)["operators"])
@@ -109,7 +149,7 @@ class DemoMode(unittest.TestCase):
             text = json.dumps(Client(self.app).ok("GET", path))
             self.assertNotRegex(text, r"9\d{9}", path)
             self.assertNotIn("password", text.lower(), path)
-            for secret in (demo.HELPER["password"], demo.VOLUNTEER["password"], demo.OPERATOR_PASSWORD):
+            for secret in (demo.HELPER_1["password"], demo.HELPER_2["password"], demo.OPERATOR_PASSWORD):
                 self.assertNotIn(secret, text, path)
 
     def test_cast_marks_unverified_counts_when_the_report_is_stale(self):
@@ -160,7 +200,7 @@ class DemoMode(unittest.TestCase):
 
     # ------------------------------------------------------------ reset at every stage
     def _story_until(self, stage):
-        helper, vol = self.who("helper"), self.who("volunteer")
+        helper, vol = self.who("helper1"), self.who("helper2")
         pickup = {**{k: demo.PICKUP[k] for k in ("lat", "lng")}, "accuracy": 10, "source": "gps"}
         rid = helper.ok("POST", "/api/requests", {"pickup": pickup, "party": {"men": 1}})["id"]
         helper.ok("POST", f"/api/requests/{rid}/transport", {"mode": "help"})
@@ -195,10 +235,10 @@ class DemoMode(unittest.TestCase):
                               "cleared_requests"):
                         self.assertEqual(tx.one(f"SELECT COUNT(*) AS n FROM {t}")["n"], 0, t)
                     self.assertEqual(tx.one("SELECT COUNT(*) AS n FROM events WHERE request_id IS NOT NULL")["n"], 0)
-                    v = tx.one("SELECT * FROM users WHERE phone = ?", (demo.VOLUNTEER["phone"],))
+                    v = tx.one("SELECT * FROM users WHERE phone = ?", (demo.HELPER_2["phone"],))
                     self.assertEqual((v["transport_opt_in"], v["base_lat"], v["base_lng"], v["live_lat"]),
-                                     (1, demo.VOLUNTEER_BASE["lat"], demo.VOLUNTEER_BASE["lng"], None))
-                    h = tx.one("SELECT * FROM users WHERE phone = ?", (demo.HELPER["phone"],))
+                                     (1, demo.HELPER_2_BASE["lat"], demo.HELPER_2_BASE["lng"], None))
+                    h = tx.one("SELECT * FROM users WHERE phone = ?", (demo.HELPER_1["phone"],))
                     self.assertEqual((h["transport_opt_in"], h["live_lat"]), (0, None))
                 # The operator phone goes back to the shelter nearest the pickup.
                 op = self.who("operator")

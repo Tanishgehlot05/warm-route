@@ -15,26 +15,28 @@ Errors look like `{"error": "code", "message": "Human readable"}` with an HTTP s
 
 ## Accounts
 
+Roles: `volunteer` = helper account (anyone who reports people; with `transportOptIn` true they also give rides; the value is kept from an older name to avoid a table rebuild), `operator` = shelter operator (one shelter), `admin` = DUSIB administrator. User-facing text always says "helper".
+
 | Method | Path | Role | Body |
 |---|---|---|---|
-| POST | `/api/auth/register` | public | `name, phone, password, transportOptIn?, vehicle?` |
-| POST | `/api/auth/login` | public | `phone, password`. A number with a waiting operator request gets `403 operator_pending` (or `operator_rejected` with the reason). |
+| POST | `/api/auth/register` | public | `name, phone, password, transportOptIn?, vehicle?`: creates a helper account (role `volunteer`). `transportOptIn` (offer rides) is optional and off by default. |
+| POST | `/api/auth/login` | public | `phone, password`. Never changes `transportOptIn`. A number with a waiting operator request gets `403 operator_pending` (or `operator_rejected` with the reason). |
 | POST | `/api/auth/operator-apply` | public | `shelterId, name, phone, password, designation?, note?`: ask to become a shelter's operator. Grants nothing until a administrator approves. At most 8 per address in 15 minutes. |
 | POST | `/api/auth/logout` | any | |
 | GET / POST | `/api/setup/{token}` | public | invite info / `password` (plus `name, phone` for the first administrator) |
 | GET / PATCH | `/api/me` | any | `name?, vehicle?, transportOptIn?, baseLocation?{lat,lng}` |
 | POST | `/api/me/password` | any | `current, new` |
-| POST | `/api/me/location` | volunteer | `lat, lng, accuracy?` (opted-in helpers only) |
+| POST | `/api/me/location` | volunteer (helper) | `lat, lng, accuracy?` (opted-in helpers only) |
 
 ## Rescues
 
 | Method | Path | Role | Body / notes |
 |---|---|---|---|
-| POST | `/api/uploads` | volunteer | raw JPEG, PNG or WebP bytes → `{photoId}` |
-| POST | `/api/requests` | volunteer | `pickup{lat,lng,accuracy?,at?,source: gps \| gps-adjusted \| manual}, party{men,women,children,special?}, notes?, transport?: self \| help, photoId?, photoConsent?` |
-| GET | `/api/requests?scope=` | any | `mine` (reported or driven), `reports` (reported), `trips` (driven), `offers` (volunteers / administrators: rides needed nearby), `shelter` (operators), `all` (administrators) |
+| POST | `/api/uploads` | volunteer (helper) | raw JPEG, PNG or WebP bytes → `{photoId}` |
+| POST | `/api/requests` | volunteer (helper) | `pickup{lat,lng,accuracy?,at?,source: gps \| gps-adjusted \| manual}, party{men,women,children,special?}, notes?, transport?: self \| help, photoId?, photoConsent?` |
+| GET | `/api/requests?scope=` | any | `mine` (reported or driven), `reports` (reported), `trips` (driven), `offers` (helpers who offered rides, administrators: rides needed nearby; never the reporter's own request), `shelter` (operators), `all` (administrators) |
 | GET | `/api/requests/{id}` | involved | full, offer or past view depending on the viewer |
-| GET | `/api/requests/{id}/photo` | handlers | volunteer, assigned driver, current operator, administrators |
+| GET | `/api/requests/{id}/photo` | handlers | the reporting helper, assigned driver, current operator, administrators |
 | POST | `/api/requests/{id}/decision` | operator | `decision: accept \| reject, reason?: no_beds \| temporarily_unavailable \| other, note?` |
 | POST | `/api/requests/{id}/withdraw` | operator | `reason, note?`; withdraw an acceptance, which reroutes |
 | POST | `/api/requests/{id}/transport` | creator | `mode: self \| help` |
@@ -85,17 +87,17 @@ These return 404 unless demo mode is on.
 
 | Method | Path | Body | Returns |
 |---|---|---|---|
-| POST | `/api/demo/session` | `{"who": "helper" \| "volunteer" \| "operator" \| "operator:<NS code>"}` | `{"token", "userId"}`. A frame sends the token as `X-WarmRoute-Session` (or `?session=` on `/api/stream`). Plain `operator` means the shelter being asked now. |
+| POST | `/api/demo/session` | `{"who": "helper1" \| "helper2" \| "operator" \| "operator:<NS code>"}` (anything else, including the old `helper` and `volunteer`, is `400 bad_role`) | `{"token", "userId"}`. A frame sends the token as `X-WarmRoute-Session` (or `?session=` on `/api/stream`). Plain `operator` means the shelter being asked now. |
 | POST | `/api/demo/reset` | `{}` | deletes every rescue, notification and photo; keeps the accounts and shelter data |
-| GET | `/api/demo/state` | | small, polled by the demo page and frames: `epoch` (goes up on every reset), the pickup, the volunteer's start, the shelter being asked, the replayed night and the number of demo operators. No phones or passwords. |
+| GET | `/api/demo/state` | | small, polled by the demo page and frames: `epoch` (goes up on every reset), the pickup, Helper 2's start (`helper2Base`), the shelter being asked, the replayed night and the number of demo operators. No phones or passwords. |
 | GET | `/api/demo/cast` | | who is in the story, for the intro (below) |
 
 `GET /api/demo/cast`:
 
 ```json
 {"replayNight": "2026-12-17", "transportRadiusKm": 3.0,
- "helper": {"name": "Asha", "place": "Kashmere Gate ISBT, outside gate 2", "lat": 28.6676, "lng": 77.2283},
- "volunteer": {"name": "Rahul", "vehicle": "E-rickshaw", "place": "near Tis Hazari", "lat": 28.6585, "lng": 77.224,
+ "helper1": {"name": "Asha", "place": "Kashmere Gate ISBT, outside gate 2", "lat": 28.6676, "lng": 77.2283},
+ "helper2": {"name": "Rahul", "vehicle": "E-rickshaw", "place": "near Tis Hazari", "lat": 28.6585, "lng": 77.224,
                "distanceFromPickupM": 1095},
  "operators": [{"name": "Meena Sharma", "shelterId": "023", "shelterName": "759/1 Chabi Ganj Community center",
                 "distanceM": 305, "reportedFree": 269, "freeStatus": "known"}]}

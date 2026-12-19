@@ -45,7 +45,7 @@ class Base(unittest.TestCase):
 
 class S01RequestWithPhoto(Base):
     def test_gps_and_photo_reach_the_nearest_operator(self):
-        vol = self.w.volunteer("Asha")
+        vol = self.w.helper("Asha")
         st, up = vol.call("POST", "/api/uploads", raw=tiny_png(), ctype="image/png")
         self.assertEqual(st, 201, up)
         req = self.create(vol, photoId=up["photoId"], photoConsent=True, notes="Near the bus stop, has a blanket")
@@ -73,18 +73,18 @@ class S01RequestWithPhoto(Base):
         # nobody else sees the photo or the request
         self.assertEqual(self.w.ops["014"].call("GET", f"/api/requests/{req['id']}/photo")[0], 403)
         self.assertEqual(self.w.ops["014"].call("GET", f"/api/requests/{req['id']}")[0], 403)
-        stranger = self.w.volunteer("Stranger")
+        stranger = self.w.helper("Stranger")
         self.assertEqual(stranger.call("GET", f"/api/requests/{req['id']}/photo")[0], 403)
         self.assertEqual(Client(self.w.app).call("GET", f"/api/requests/{req['id']}/photo")[0], 401)
 
     def test_photo_rules(self):
-        vol = self.w.volunteer()
+        vol = self.w.helper()
         self.assertEqual(vol.call("POST", "/api/uploads", raw=b"GIF89a....", ctype="image/gif")[0], 415)
         self.assertEqual(vol.call("POST", "/api/uploads", raw=b"<svg></svg>", ctype="image/png")[0], 415)
         _, up = vol.call("POST", "/api/uploads", raw=tiny_png(), ctype="image/png")
         st, err = vol.call("POST", "/api/requests", {"pickup": PICKUP, "party": ONE_MAN, "photoId": up["photoId"]})
         self.assertEqual((st, err["error"]), (400, "photo_consent_required"))
-        other = self.w.volunteer("Other")
+        other = self.w.helper("Other")
         st, err = other.call("POST", "/api/requests", {"pickup": PICKUP, "party": ONE_MAN, "photoId": up["photoId"],
                                                         "photoConsent": True})
         self.assertEqual((st, err["error"]), (400, "bad_photo"))  # cannot attach someone else's upload
@@ -92,7 +92,7 @@ class S01RequestWithPhoto(Base):
 
 class S02RequestWithoutPhoto(Base):
     def test_no_photo(self):
-        vol = self.w.volunteer()
+        vol = self.w.helper()
         req = self.create(vol)
         self.assertIsNone(req["photo"])
         self.assertEqual(req["status"], "OPERATOR_PENDING")
@@ -103,8 +103,8 @@ class S02RequestWithoutPhoto(Base):
 class S03SelfTransport(Base):
     def test_self_transport_sends_no_helper_notifications(self):
         near = shelter_point(self.w, "014")
-        helper = self.w.volunteer("Helper", opt_in=True, base=near)
-        vol = self.w.volunteer()
+        helper = self.w.helper("Helper", opt_in=True, base=near)
+        vol = self.w.helper()
         req = self.create(vol, transport="self")
         self.assertEqual(req["transportState"], "SELF")
         self.assertEqual(req["status"], "SHELTER_PENDING")
@@ -115,12 +115,12 @@ class S03SelfTransport(Base):
 
 class S04TransportHelpers(Base):
     def test_only_opted_in_helpers_inside_the_radius_are_notified_and_one_is_assigned(self):
-        inside = self.w.volunteer("Inside", opt_in=True, base={"lat": 28.6590, "lng": 77.2125})     # ~0.9 km
-        far = self.w.volunteer("Far", opt_in=True, base={"lat": 28.7000, "lng": 77.2125})          # ~5.5 km
-        not_opted = self.w.volunteer("NotOptedIn", opt_in=False, base={"lat": 28.6520, "lng": 77.2125})
-        live = self.w.volunteer("Live", opt_in=True, base={"lat": 28.7500, "lng": 77.3000})        # base far away...
+        inside = self.w.helper("Inside", opt_in=True, base={"lat": 28.6590, "lng": 77.2125})     # ~0.9 km
+        far = self.w.helper("Far", opt_in=True, base={"lat": 28.7000, "lng": 77.2125})          # ~5.5 km
+        not_opted = self.w.helper("NotOptedIn", opt_in=False, base={"lat": 28.6520, "lng": 77.2125})
+        live = self.w.helper("Live", opt_in=True, base={"lat": 28.7500, "lng": 77.3000})        # base far away...
         live.ok("POST", "/api/me/location", {"lat": 28.6480, "lng": 77.2100, "accuracy": 20})  # ...but live nearby
-        vol = self.w.volunteer("Creator")
+        vol = self.w.helper("Creator")
         _, up = vol.call("POST", "/api/uploads", raw=tiny_png(), ctype="image/png")
         req = self.create(vol, photoId=up["photoId"], photoConsent=True, notes="Wearing a red shawl")
         out = vol.ok("POST", f"/api/requests/{req['id']}/transport", {"mode": "help"})
@@ -155,13 +155,13 @@ class S04TransportHelpers(Base):
         self.assertEqual(live.call("GET", f"/api/requests/{req['id']}/photo")[0], 403)
 
     def test_nobody_in_range_keeps_request_open(self):
-        vol = self.w.volunteer()
+        vol = self.w.helper()
         req = self.create(vol)
         out = vol.ok("POST", f"/api/requests/{req['id']}/transport", {"mode": "help"})
         self.assertEqual(out["status"], "TRANSPORT_REQUIRED")
         self.assertEqual(out["phase"], "OPEN")
         self.assertIn("transport_none", kinds(vol))
-        far = self.w.volunteer("Far", opt_in=True, base={"lat": 28.7000, "lng": 77.2125})
+        far = self.w.helper("Far", opt_in=True, base={"lat": 28.7000, "lng": 77.2125})
         res = vol.ok("POST", f"/api/requests/{req['id']}/transport/rebroadcast", {"radiusKm": 8})
         self.assertEqual(res["notified"], 1)
         self.assertIn("transport_offer", kinds(far))
@@ -169,7 +169,7 @@ class S04TransportHelpers(Base):
 
 class S05OperatorAccepts(Base):
     def test_accept_confirms_destination_and_route(self):
-        vol = self.w.volunteer()
+        vol = self.w.helper()
         req = self.create(vol, transport="self")
         self.assertIsNotNone(req["route"])  # route to the shelter being asked is drawn already
         out = self.w.ops["032"].ok("POST", f"/api/requests/{req['id']}/decision", {"decision": "accept"})
@@ -189,7 +189,7 @@ class S05OperatorAccepts(Base):
 
 class S06RejectBeforeTransport(Base):
     def test_reject_needs_reason_and_finds_alternative(self):
-        vol = self.w.volunteer()
+        vol = self.w.helper()
         req = self.create(vol)
         op = self.w.ops["032"]
         st, err = op.call("POST", f"/api/requests/{req['id']}/decision", {"decision": "reject"})
@@ -216,7 +216,7 @@ class S06RejectBeforeTransport(Base):
 
 class S07RejectInTransit(Base):
     def _moving_request(self, accept_first: bool):
-        vol = self.w.volunteer()
+        vol = self.w.helper()
         req = self.create(vol, transport="self")
         rid = req["id"]
         if accept_first:
@@ -262,7 +262,7 @@ class S07RejectInTransit(Base):
 
 class S08RepeatedRejections(Base):
     def test_never_repeats_a_shelter_and_escalates_when_none_left(self):
-        vol = self.w.volunteer()
+        vol = self.w.helper()
         rid = self.create(vol)["id"]
         asked = []
         for _ in range(10):
@@ -285,7 +285,7 @@ class S08RepeatedRejections(Base):
         self.assertEqual((st, err["error"]), (403, "forbidden"))  # transport not decided; nobody can start
 
     def test_admin_can_widen_after_escalation(self):
-        vol = self.w.volunteer()
+        vol = self.w.helper()
         rid = self.create(vol)["id"]
         for sid in ("032", "014", "028", "030"):
             self.w.ops[sid].ok("POST", f"/api/requests/{rid}/decision", {"decision": "reject", "reason": "no_beds"})
@@ -297,7 +297,7 @@ class S08RepeatedRejections(Base):
 
 class S09GpsDenied(Base):
     def test_manual_location(self):
-        vol = self.w.volunteer()
+        vol = self.w.helper()
         manual = {"lat": 28.6512, "lng": 77.2130, "source": "manual"}
         req = vol.ok("POST", "/api/requests", {"pickup": manual, "party": {"women": 1, "children": 2}})
         self.assertEqual(req["pickup"]["source"], "manual")
@@ -324,7 +324,7 @@ class S10SourceDown(Base):
         summary = Client(self.w.app).ok("GET", "/api/public/summary")
         self.assertIsNone(summary["reportedFreeBeds"])
         self.assertEqual(summary["sheltersWithFreeBeds"], 0)
-        vol = self.w.volunteer()
+        vol = self.w.helper()
         req = self.create(vol)
         self.assertEqual(req["destination"]["availability"]["status"], "unknown")
         self.assertIsNone(req["destination"]["attempt"]["reportedFreeAtAsk"])
@@ -350,8 +350,8 @@ class S10SourceDown(Base):
 
 class S11SimultaneousClaims(Base):
     def test_only_one_claim_wins(self):
-        helpers = [self.w.volunteer(f"H{i}", opt_in=True, base={"lat": 28.652 + i * 0.001, "lng": 77.212}) for i in range(6)]
-        vol = self.w.volunteer()
+        helpers = [self.w.helper(f"H{i}", opt_in=True, base={"lat": 28.652 + i * 0.001, "lng": 77.212}) for i in range(6)]
+        vol = self.w.helper()
         rid = self.create(vol)["id"]
         vol.ok("POST", f"/api/requests/{rid}/transport", {"mode": "help"})
         barrier = threading.Barrier(len(helpers))
@@ -376,8 +376,8 @@ class S11SimultaneousClaims(Base):
 
 class S12ArrivalAndHandover(Base):
     def test_complete_and_tracking_stops(self):
-        driver = self.w.volunteer("Driver", opt_in=True, base={"lat": 28.6520, "lng": 77.2130})
-        vol = self.w.volunteer()
+        driver = self.w.helper("Driver", opt_in=True, base={"lat": 28.6520, "lng": 77.2130})
+        vol = self.w.helper()
         rid = self.create(vol)["id"]
         vol.ok("POST", f"/api/requests/{rid}/transport", {"mode": "help"})
         driver.ok("POST", f"/api/requests/{rid}/transport/claim")
@@ -410,7 +410,7 @@ class S12ArrivalAndHandover(Base):
 
 class OperatorTimeoutAndHolds(Base):
     def test_unanswered_request_moves_on(self):
-        vol = self.w.volunteer()
+        vol = self.w.helper()
         rid = self.create(vol)["id"]
         util.clock.advance(301)
         self.w.app.tick()
@@ -422,12 +422,12 @@ class OperatorTimeoutAndHolds(Base):
         self.assertEqual((st, err["error"]), (409, "not_pending"))
 
     def test_party_larger_than_reported_free_beds_skips_shelter(self):
-        vol = self.w.volunteer()
+        vol = self.w.helper()
         r = vol.ok("POST", "/api/requests", {"pickup": PICKUP, "party": {"men": 12}})
         self.assertEqual(r["destination"]["shelter"]["id"], "028")  # 032 and 014 report only 10 free
 
     def test_holds_count_against_estimated_free_beds(self):
-        vols = [self.w.volunteer(f"V{i}") for i in range(3)]
+        vols = [self.w.helper(f"V{i}") for i in range(3)]
         dests = [v.ok("POST", "/api/requests", {"pickup": PICKUP, "party": {"men": 4}})["destination"]["shelter"]["id"]
                  for v in vols]
         self.assertEqual(dests, ["032", "032", "014"])  # 10 free: 4 + 4 held, the third group of 4 does not fit
@@ -436,8 +436,8 @@ class OperatorTimeoutAndHolds(Base):
         self.assertEqual(sh["032"]["availability"]["estimatedFree"], 2)
 
     def test_cancel_releases_hold_and_closes_offers(self):
-        helper = self.w.volunteer("Helper", opt_in=True, base={"lat": 28.652, "lng": 77.212})
-        vol = self.w.volunteer()
+        helper = self.w.helper("Helper", opt_in=True, base={"lat": 28.652, "lng": 77.212})
+        vol = self.w.helper()
         rid = self.create(vol)["id"]
         vol.ok("POST", f"/api/requests/{rid}/transport", {"mode": "help"})
         st, err = vol.call("POST", f"/api/requests/{rid}/cancel", {})

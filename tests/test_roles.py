@@ -1,4 +1,4 @@
-"""Every action of each profile, allowed and refused: Helper, Volunteer (driver) and Shelter operator.
+"""Every action of each profile, allowed and refused: Helper (with and without rides) and Shelter operator.
 
 The scenario tests follow whole rescues; these go action by action and check three things each time:
 what a profile may do, what it is refused (with a clear 4xx, never a 5xx), and that a refused
@@ -36,7 +36,7 @@ class Base(unittest.TestCase):
     def setUp(self):
         util.clock.offset = timedelta(0)
         self.w = World()
-        self.helper = self.w.volunteer("Asha")
+        self.helper = self.w.helper("Asha")
         self.op = self.w.ops["032"]          # the nearest shelter is asked first
         self.other_op = self.w.ops["014"]
 
@@ -51,7 +51,7 @@ class Base(unittest.TestCase):
         return (by or self.helper).ok("POST", "/api/requests", body)["id"]
 
     def driver(self, name="Rahul", base=NEAR):
-        return self.w.volunteer(name, opt_in=True, base=base)
+        return self.w.helper(name, opt_in=True, base=base)
 
     def state(self, rid):
         with self.w.app.db.read() as tx:
@@ -187,7 +187,7 @@ class Helper(Base):
         self.refused(self.helper, "POST", f"/api/requests/{rid}/retry", {}, status=403)
 
     def test_another_helper_cannot_see_or_touch_the_rescue(self):
-        stranger = self.w.volunteer("Stranger")
+        stranger = self.w.helper("Stranger")
         rid = self.new()
         self.refused(stranger, "GET", f"/api/requests/{rid}")
         self.refused(stranger, "GET", f"/api/requests/{rid}/photo")
@@ -198,7 +198,7 @@ class Helper(Base):
 
     def test_my_reports_lists_only_mine(self):
         mine = self.new()
-        other = self.new(by=self.w.volunteer("Someone else"))
+        other = self.new(by=self.w.helper("Someone else"))
         ids = [r["id"] for r in self.helper.ok("GET", "/api/requests")["requests"]]
         self.assertIn(mine, ids)
         self.assertNotIn(other, ids)
@@ -223,10 +223,10 @@ class Helper(Base):
             self.assertIn(k, kinds(self.helper))
 
 
-# ====================================================================== Volunteer (driver)
-class Volunteer(Base):
-    def test_only_opted_in_volunteers_hear_about_rides(self):
-        plain = self.w.volunteer("Not driving", opt_in=False, base=NEAR)
+# ====================================================================== Helper who offered rides (the driver)
+class RideGiver(Base):
+    def test_only_opted_in_helpers_hear_about_rides(self):
+        plain = self.w.helper("Not driving", opt_in=False, base=NEAR)
         d = self.driver()
         rid = self.new(transport="help")
         self.assertNotIn("transport_offer", kinds(plain))
@@ -261,6 +261,38 @@ class Volunteer(Base):
         self.refused(d, "POST", f"/api/requests/{rid}/transport/claim")
         late = self.driver("Late")
         self.refused(late, "POST", f"/api/requests/{rid}/transport/claim")
+
+    def test_first_claim_wins_and_the_next_gets_409(self):
+        a, b = self.driver("First"), self.driver("Second")
+        rid = self.new(transport="help")
+        a.ok("POST", f"/api/requests/{rid}/transport/claim")
+        st, out = b.call("POST", f"/api/requests/{rid}/transport/claim")
+        self.assertEqual((st, out["error"]), (409, "already_assigned"))
+        self.assertIn("Another helper accepted first", out["message"])
+        self.assertEqual(self.state(rid)["transport_user_id"], a.ok("GET", "/api/me")["id"])
+
+    def test_the_reporter_is_never_alerted_about_their_own_request(self):
+        reporter = self.driver("Reporter who drives", base=NEAR)
+        other = self.driver("Nearby", base=NEAR)
+        rid = self.new(transport="help", by=reporter)
+        self.assertNotIn("transport_offer", kinds(reporter))
+        self.assertEqual(reporter.ok("GET", "/api/requests?scope=offers")["requests"], [])
+        self.assertIn("transport_offer", kinds(other))
+        st, out = reporter.call("POST", f"/api/requests/{rid}/transport/claim")
+        self.assertEqual((st, out["error"]), (400, "own_request"))
+        self.assertEqual(reporter.ok("POST", f"/api/requests/{rid}/transport", {"mode": "self"})["transportState"], "SELF")
+
+    def test_ride_alert_has_no_photo_name_or_exact_spot(self):
+        d = self.driver()
+        rid = self.new(transport="help")
+        note = [n for n in d.ok("GET", "/api/notifications")["notifications"] if n["kind"] == "transport_offer"][0]
+        self.assertNotIn("Asha", note["title"] + note["body"])
+        self.assertIn("helper needs help", note["body"])
+        r = d.ok("GET", f"/api/requests/{rid}")
+        for k in ("pickup", "photo", "notes", "createdBy"):
+            self.assertNotIn(k, r)
+        far = self.driver("Far away", base=FAR)
+        self.assertNotIn("transport_offer", kinds(far))
 
     def test_release_puts_the_ride_back_and_others_can_take_it(self):
         d1 = self.driver("First")
@@ -485,6 +517,28 @@ class Security(Base):
     def test_wrong_password_and_wrong_tab(self):
         st, _ = Client(self.w.app).call("POST", "/api/auth/login", {"phone": "9000000100", "password": "nope-nope"})
         self.assertEqual(st, 401)
+
+    def test_signing_in_never_changes_ride_alerts(self):
+        for opt_in in (False, True):
+            phone = str(9188800000 + opt_in)
+            c = Client(self.w.app)
+            c.ok("POST", "/api/auth/register", {"name": "Meera", "phone": phone, "password": "helper-pass-1", "transportOptIn": opt_in})
+            c.ok("POST", "/api/auth/logout")
+            for _ in range(2):
+                me = Client(self.w.app).ok("POST", "/api/auth/login", {"phone": phone, "password": "helper-pass-1"})
+                self.assertEqual((me["role"], me["transportOptIn"]), ("volunteer", opt_in))
+
+    def test_registration_with_and_without_rides(self):
+        c = Client(self.w.app)
+        me = c.ok("POST", "/api/auth/register", {"name": "Ravi", "phone": "9188800010", "password": "helper-pass-1",
+                                                  "transportOptIn": True, "vehicle": "Auto-rickshaw"})
+        self.assertEqual((me["role"], me["transportOptIn"], me["vehicle"]), ("volunteer", True, "Auto-rickshaw"))
+        me = Client(self.w.app).ok("POST", "/api/auth/register", {"name": "Sita", "phone": "9188800011", "password": "helper-pass-1"})
+        self.assertEqual((me["transportOptIn"], me["vehicle"]), (False, None))   # optional and off by default
+        with self.w.app.db.read() as tx:
+            msgs = [r["message"] for r in tx.all("SELECT message FROM events WHERE type = 'account_created'")]
+        self.assertIn("Helper account created: Ravi", msgs)
+        self.assertFalse([m for m in msgs if "olunteer" in m])
 
 
 

@@ -80,8 +80,8 @@ class Endpoint(unittest.TestCase):
         self.w.close()
 
     def test_driver_gets_pickup_then_shelter_others_refused(self):
-        driver = self.w.volunteer("Driver", opt_in=True, base={"lat": 28.6520, "lng": 77.2130})
-        helper = self.w.volunteer()
+        driver = self.w.helper("Driver", opt_in=True, base={"lat": 28.6520, "lng": 77.2130})
+        helper = self.w.helper()
         rid = helper.ok("POST", "/api/requests", {"pickup": PICKUP, "party": {"men": 1}})["id"]
         helper.ok("POST", f"/api/requests/{rid}/transport", {"mode": "help"})
         st, _ = driver.call("GET", f"/api/requests/{rid}/directions?mode=car")
@@ -106,7 +106,7 @@ class Endpoint(unittest.TestCase):
         self.assertEqual(driver.call("GET", f"/api/requests/{rid}/directions?mode=plane")[0], 400)
 
     def test_helper_taking_them_gets_shelter_directions(self):
-        helper = self.w.volunteer()
+        helper = self.w.helper()
         rid = helper.ok("POST", "/api/requests", {"pickup": PICKUP, "party": {"men": 1}})["id"]
         helper.ok("POST", f"/api/requests/{rid}/transport", {"mode": "self"})
         self.w.ops["032"].ok("POST", f"/api/requests/{rid}/decision", {"decision": "accept"})

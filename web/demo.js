@@ -42,7 +42,7 @@
     $("#ops-body").innerHTML = rows.length ? rows.map((o) =>
       "<tr><th scope=\"row\" data-label=\"Operator\">" + esc(o.name) + "</th>" +
       "<td data-label=\"Shelter\"><span class=\"ns\">NS " + esc(o.shelterId) + "</span> " + esc(o.shelterName) + "</td>" +
-      "<td data-label=\"Distance from helper\">" + esc(fmtKm(o.distanceM)) + " <span class=\"straight\">straight line</span></td>" +
+      "<td data-label=\"Distance from Helper 1\">" + esc(fmtKm(o.distanceM)) + " <span class=\"straight\">straight line</span></td>" +
       "<td data-label=\"Beds reported free\">" + beds(o) + "</td></tr>").join("")
       : '<tr><td colspan="4">No shelter near the pickup has a demo operator. Restart the server with DEMO_MODE=true.</td></tr>';
     const btn = $("#ops-all");
@@ -55,13 +55,13 @@
   function drawCast() {
     const c = cast;
     $("#cast-night").textContent = fmtNight(c.replayNight);
-    $("#c-helper-name").textContent = c.helper.name;
-    $("#c-helper-place").textContent = c.helper.place;
-    $("#c-vol-name").textContent = c.volunteer.name;
-    $("#c-vol-vehicle").textContent = c.volunteer.vehicle;
-    $("#c-vol-place").textContent = c.volunteer.place;
-    $("#c-vol-dist").textContent = fmtKm(c.volunteer.distanceFromPickupM);
-    $("#c-vol-radius").textContent = "Gets alerts for requests within " + c.transportRadiusKm + " km.";
+    $("#c-h1-name").textContent = c.helper1.name;
+    $("#c-h1-place").textContent = c.helper1.place;
+    $("#c-h2-name").textContent = c.helper2.name;
+    $("#c-h2-vehicle").textContent = c.helper2.vehicle;
+    $("#c-h2-place").textContent = c.helper2.place;
+    $("#c-h2-dist").textContent = fmtKm(c.helper2.distanceFromPickupM);
+    $("#c-h2-radius").textContent = "Gets ride alerts within " + c.transportRadiusKm + " km.";
     const n = c.operators.length;
     $("#c-op-count").textContent = n + (n === 1 ? " operator" : " operators");
     drawTable();

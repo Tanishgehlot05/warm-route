@@ -3,7 +3,7 @@
 * { box-sizing: border-box; }
 body.demo-page { margin: 0; min-height: 100vh; background: var(--night-deep); color: var(--fog);
   font-family: var(--font); font-stretch: 92%; }
-.demo-page { --helper: #9a4a0c; --helper-ink: #f6b27a; --volunteer: #0e6b58; --volunteer-ink: #7fd6bb; --operator: #35438a; --operator-ink: #aab6f5; }
+.demo-page { --helper: #9a4a0c; --helper-ink: #f6b27a; --helper2: #0e6b58; --helper2-ink: #7fd6bb; --operator: #35438a; --operator-ink: #aab6f5; }
 [hidden] { display: none !important; }
 
 .brand { display: inline-flex; align-items: center; gap: .5rem; color: var(--fog); text-decoration: none; font-weight: 700; font-size: 1.15rem; }
@@ -33,7 +33,7 @@ body.demo-page { margin: 0; min-height: 100vh; background: var(--night-deep); co
 .cast { display: grid; grid-template-columns: 1fr; gap: .9rem; margin-bottom: 2rem; }
 .person { --role: var(--helper); --ink: var(--helper-ink); position: relative; padding: 1rem 1.1rem 1.05rem 1.25rem;
   background: var(--night); border-radius: var(--r-md); border-left: 5px solid var(--role); }
-.person.volunteer { --role: var(--volunteer); --ink: var(--volunteer-ink); }
+.person.helper2 { --role: var(--helper2); --ink: var(--helper2-ink); }
 .person.operator { --role: var(--operator); --ink: var(--operator-ink); }
 .person h2 { font-size: var(--step-0); font-stretch: 90%; font-weight: 650; color: var(--ink); margin: 0 0 .15rem; letter-spacing: .01em; }
 .person-name { font-size: var(--step-2); font-stretch: 80%; font-weight: 620; color: #f3f5f8; margin: 0 0 .3rem; line-height: 1.1; }
@@ -114,7 +114,7 @@ body.demo-page { margin: 0; min-height: 100vh; background: var(--night-deep); co
 
 .demo-grid { display: grid; grid-template-columns: repeat(3, minmax(320px, 1fr)); gap: 1.25rem; padding: 1.25rem 1.5rem 1.5rem; }
 .demo-col { --role: var(--helper); display: flex; flex-direction: column; min-width: 0; }
-.demo-col.volunteer { --role: var(--volunteer); }
+.demo-col.helper2 { --role: var(--helper2); }
 .demo-col.operator { --role: var(--operator); }
 .demo-col-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .75rem; padding: .55rem .9rem;
   background: var(--role); color: #fff; border-radius: 10px 10px 0 0; }

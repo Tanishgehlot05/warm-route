@@ -207,7 +207,6 @@
 .service-site .hero-actions {display:grid;justify-items:start;gap:.32rem;margin:1.12rem 0 .34rem;}
 .service-site .hero-actions .btn {justify-content:center;text-align:center;white-space:normal;}
 .service-site .hero-actions .btn-primary {gap:.48rem;font-size:1.04rem;min-height:51px;padding:.58rem .7rem;}
-.service-site .volunteer-link {display:inline-flex;align-items:center;min-height:44px;font-weight:600;text-underline-offset:.18em;}
 .service-contact {margin:.55rem 0 0;padding-top:.68rem;border-top:1px solid var(--paper-line);color:var(--quiet);font-size:.96rem;}
 .service-contact a {font-weight:670;text-underline-offset:.18em;}
 .service-site .hero-map {grid-template-rows:auto auto minmax(0,1fr);min-height:400px;border-radius:4px;border-color:#40486e;background:#252e51;}
@@ -297,3 +296,6 @@
 .signin-as span {color:var(--wr-muted);font-weight:600;margin-right:.15rem;}
 .service-site .signin-as a {display:inline-flex;align-items:center;min-height:40px;padding:.3rem .8rem;border:1px solid var(--wr-control,#8089a7);border-radius:999px;color:var(--wr-ink);text-decoration:none;font-weight:600;background:var(--wr-surface,#fffcf6);}
 .service-site .signin-as a:hover {background:#e6eaff;}
+
+/* The staff sign-in stays out of the public menus: a quiet footer link only. */
+.field-site .site-foot a.staff-link {color:var(--quiet);text-decoration-color:color-mix(in srgb, var(--quiet) 45%, transparent);}

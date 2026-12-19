@@ -1,7 +1,7 @@
 /* Notification sounds, made with Web Audio (no audio files). Shared by the app and the /demo page.
    Each sound is under a second and at a moderate volume:
      alert     two-tone chime          a shelter operator gets a new request; a rescue is escalated
-     offer     rising three notes      a volunteer is asked to drive
+     offer     rising three notes      a helper who offered rides is asked to drive
      good      one soft note           the shelter accepted; a driver was found; the trip started
      reroute   short falling two notes a shelter declined and WarmRoute asks the next one
      done      gentle chord            arrived; handover confirmed

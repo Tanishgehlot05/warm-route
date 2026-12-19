@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>WarmRoute demo · Helper, Volunteer and Shelter operator</title>
+  <title>WarmRoute demo · two helpers and a shelter operator</title>
   <meta name="theme-color" content="#17212f">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/fonts/anek-latin-wdth.woff2" as="font" type="font/woff2" crossorigin>
@@ -30,18 +30,18 @@
 
       <div class="cast" id="cast" aria-busy="true">
         <article class="person helper">
-          <h2>Helper</h2>
-          <p class="person-name" id="c-helper-name">Asha</p>
-          <p class="person-role">Reports the person and stays with them. Has no vehicle.</p>
-          <p class="person-place"><span class="pin" aria-hidden="true"></span><span id="c-helper-place">Kashmere Gate ISBT, outside gate 2</span></p>
+          <h2>Helper 1</h2>
+          <p class="person-name" id="c-h1-name">Asha</p>
+          <p class="person-role">Reports the person and stays with them. Has no vehicle, so she does not offer rides.</p>
+          <p class="person-place"><span class="pin" aria-hidden="true"></span><span id="c-h1-place">Kashmere Gate ISBT, outside gate 2</span></p>
           <p class="person-note">With the person who needs shelter, at the same spot. This is the pickup point.</p>
         </article>
-        <article class="person volunteer">
-          <h2>Volunteer</h2>
-          <p class="person-name"><span id="c-vol-name">Rahul</span>, <span id="c-vol-vehicle">E-rickshaw</span></p>
-          <p class="person-role">Drives people to a shelter when asked.</p>
-          <p class="person-place"><span class="pin" aria-hidden="true"></span><span><span id="c-vol-place">near Tis Hazari</span>, <span id="c-vol-dist">about 1 km</span> from the pickup</span></p>
-          <p class="person-note" id="c-vol-radius">Gets alerts for requests within a few km.</p>
+        <article class="person helper2">
+          <h2>Helper 2</h2>
+          <p class="person-name"><span id="c-h2-name">Rahul</span>, <span id="c-h2-vehicle">E-rickshaw</span></p>
+          <p class="person-role">Another helper. He offered rides, so he can drive people to a shelter.</p>
+          <p class="person-place"><span class="pin" aria-hidden="true"></span><span><span id="c-h2-place">near Tis Hazari</span>, <span id="c-h2-dist">about 1 km</span> from the pickup</span></p>
+          <p class="person-note" id="c-h2-radius">Gets ride alerts within a few km.</p>
         </article>
         <article class="person operator">
           <h2>Shelter operators</h2>
@@ -53,10 +53,10 @@
 
       <section class="ops" aria-labelledby="ops-title">
         <h2 id="ops-title">Shelter operators, nearest first</h2>
-        <p class="ops-note">Distances are in a straight line from the helper. WarmRoute chooses the order using road time and beds, not just distance.</p>
+        <p class="ops-note">Distances are in a straight line from Helper 1. WarmRoute chooses the order using road time and beds, not just distance.</p>
         <div class="ops-scroll" id="ops-scroll">
           <table class="ops-table">
-            <thead><tr><th scope="col">Operator</th><th scope="col">Shelter</th><th scope="col">Distance from helper</th><th scope="col">Beds reported free by DUSIB</th></tr></thead>
+            <thead><tr><th scope="col">Operator</th><th scope="col">Shelter</th><th scope="col">Distance from Helper 1</th><th scope="col">Beds reported free by DUSIB</th></tr></thead>
             <tbody id="ops-body"><tr><td colspan="4">Loading the cast…</td></tr></tbody>
           </table>
         </div>
@@ -66,11 +66,11 @@
       <section class="story" aria-labelledby="story-title">
         <h2 id="story-title">The story, in five steps</h2>
         <ol class="demo-steps">
-          <li><strong>Helper</strong> reports a man at Kashmere Gate and picks “I can’t transport them”.</li>
-          <li>The nearest <strong>Shelter operator</strong> and the <strong>Volunteer</strong> are alerted at the same moment.</li>
-          <li>The operator declines. WarmRoute asks the next shelter, and the operator phone becomes that shelter’s.</li>
-          <li>The new operator accepts. The volunteer claims the ride, starts the trip and presses “Simulate the drive”.</li>
-          <li>The volunteer arrives and the operator confirms the handover.</li>
+          <li><strong>Helper 1</strong> reports a man at Kashmere Gate and picks “I can’t transport them”.</li>
+          <li>The <strong>Shelter operator</strong> and <strong>Helper 2</strong> are alerted at the same moment.</li>
+          <li>The operator declines and the next nearest shelter is asked. The operator phone becomes that shelter’s.</li>
+          <li>The operator accepts. Helper 2 claims the ride, starts the trip and presses “Simulate the drive”.</li>
+          <li>Helper 2 arrives and the operator confirms the handover.</li>
         </ol>
       </section>
     </div>
@@ -102,13 +102,13 @@
     </header>
 
     <main class="demo-grid">
-      <section class="demo-col helper" aria-labelledby="h-helper">
-        <div class="demo-col-head"><h2 id="h-helper">Helper</h2><span>Asha, on foot at the pickup</span><a href="/app?demo=helper#/" target="_blank" rel="noopener">Open in its own tab</a></div>
-        <iframe data-who="helper" title="Helper’s phone" data-src="/app?demo=helper#/" allow="autoplay"></iframe>
+      <section class="demo-col helper" aria-labelledby="h-helper1">
+        <div class="demo-col-head"><h2 id="h-helper1">Helper 1</h2><span>Asha, reporting</span><a href="/app?demo=helper1#/" target="_blank" rel="noopener">Open in its own tab</a></div>
+        <iframe data-who="helper1" title="Helper 1’s phone (Asha)" data-src="/app?demo=helper1#/" allow="autoplay"></iframe>
       </section>
-      <section class="demo-col volunteer" aria-labelledby="h-volunteer">
-        <div class="demo-col-head"><h2 id="h-volunteer">Volunteer</h2><span>Rahul, e-rickshaw near Tis Hazari</span><a href="/app?demo=volunteer#/" target="_blank" rel="noopener">Open in its own tab</a></div>
-        <iframe data-who="volunteer" title="Volunteer’s phone" data-src="/app?demo=volunteer#/" allow="autoplay"></iframe>
+      <section class="demo-col helper2" aria-labelledby="h-helper2">
+        <div class="demo-col-head"><h2 id="h-helper2">Helper 2</h2><span>Rahul, nearby with an e-rickshaw</span><a href="/app?demo=helper2#/" target="_blank" rel="noopener">Open in its own tab</a></div>
+        <iframe data-who="helper2" title="Helper 2’s phone (Rahul)" data-src="/app?demo=helper2#/" allow="autoplay"></iframe>
       </section>
       <section class="demo-col operator" aria-labelledby="h-operator">
         <div class="demo-col-head"><h2 id="h-operator">Shelter operator</h2><span id="op-shelter">the shelter being asked</span><a href="/app?demo=operator#/" target="_blank" rel="noopener">Open in its own tab</a></div>

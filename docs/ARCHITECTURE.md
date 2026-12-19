@@ -7,7 +7,7 @@
 | `config.py` | Settings from environment variables or `.env` |
 | `db.py` | SQLite schema, `BEGIN IMMEDIATE` transactions with after-commit hooks, WAL mode |
 | `auth.py` | PBKDF2-SHA256 passwords, hashed session tokens, invite links, login rate limiting |
-| `accounts.py` | Volunteer sign-up, operator and administrator invitations, reassignment, suspension, audit |
+| `accounts.py` | Helper sign-up (role `volunteer` = helper account), operator and administrator invitations, reassignment, suspension, audit |
 | `dusib.py` | Reads and parses the DUSIB occupancy report; records failures |
 | `availability.py` | Reported vs committed beds; staleness rules |
 | `eligibility.py` | Which shelters fit a group (general, women, family, children, special needs) |
@@ -44,7 +44,7 @@ transport_state  UNDECIDED ──▶ SELF
 | SHELTER_PENDING | a shelter is being asked, transport arranged |
 | TRANSPORT_REQUIRED | a driver is being looked for |
 | TRANSPORT_ASSIGNED | bed confirmed and a helper is driving |
-| SHELTER_ACCEPTED | bed confirmed, volunteer driving, trip not started |
+| SHELTER_ACCEPTED | bed confirmed, a helper driving, trip not started |
 | IN_TRANSIT | moving to a confirmed shelter |
 | REROUTING | at least one shelter declined and another is being asked |
 | ARRIVED / COMPLETED / CANCELLED | phase |
@@ -78,7 +78,7 @@ SQLite, schema version 1 (`meta.schema_version`). It is created automatically at
 
 | Table | Purpose |
 |---|---|
-| `users` | volunteers, operators (`shelter_id` UNIQUE: one operator per shelter), administrators; helper opt-in and locations |
+| `users` | helpers (role `volunteer`), operators (`shelter_id` UNIQUE: one operator per shelter), administrators; helper opt-in and locations |
 | `sessions` | SHA-256 hashes of session tokens, with expiry |
 | `invites` | one-time setup and reset links (hashed) |
 | `shelters` | DUSIB shelter facts and map location; never occupancy |
@@ -97,5 +97,5 @@ SQLite, schema version 1 (`meta.schema_version`). It is created automatically at
 - Passwords: PBKDF2-SHA256 with 260,000 iterations and a per-user salt. Session and invite tokens are stored only as hashes.
 - Cookie: `HttpOnly`, `SameSite=Lax`, and `Secure` under HTTPS. State-changing requests must send `X-Requested-With: WarmRoute`.
 - Headers: strict Content-Security-Policy with no inline scripts, `nosniff`, `frame-ancestors 'none'`, and a Permissions-Policy limiting geolocation and camera to the site.
-- Photos: type checked by magic bytes (JPEG, PNG, WebP), size-limited, re-encoded on the phone (which strips EXIF GPS), served with `Cache-Control: private, no-store` only to the volunteer, assigned driver, current operator and administrators.
+- Photos: type checked by magic bytes (JPEG, PNG, WebP), size-limited, re-encoded on the phone (which strips EXIF GPS), served with `Cache-Control: private, no-store` only to the reporting helper, assigned driver, current operator and administrators.
 - Login: at most 8 failures per number and per IP every 15 minutes.

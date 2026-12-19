@@ -8,10 +8,10 @@ Every winter, people sleep on Delhi's pavements while beds in the city's night s
 
 WarmRoute turns that into one flow:
 
-1. A volunteer pins the person's location (phone GPS, adjustable; manual fallback), adds the group size, an optional photo with consent, and notes.
+1. A helper pins the person's location (phone GPS, adjustable; manual fallback), adds the group size, an optional photo with consent, and notes.
 2. The nearest suitable shelter **by road** is asked. Shelters are ranked with the Google Maps Routes API using bed availability from the official DUSIB occupancy report.
 3. That shelter's **operator** accepts or declines with a reason. A decline never ends the rescue: the next shelter is asked at once, measured from where the person is **now**, so this works mid-journey too.
-4. The volunteer drives them, or asks for help. Only opted-in volunteers inside a 3 km circle hear about it, without photos or names. The first to accept is assigned atomically.
+4. The helper takes them, or asks for a ride. Only helpers who offered rides inside a 3 km circle hear about it, never the reporter, and without photos or names. The first to accept is assigned atomically.
 5. The driver's location is shared during the trip and stops on arrival. The rescue closes when the operator confirms the handover.
 
 Everything updates live for everyone involved (Server-Sent Events, with polling as backup).
@@ -63,7 +63,7 @@ Copy `.env.example` to `.env`. The important settings:
 | `DUSIB_REFRESH_MINUTES` | 30 | How often the official occupancy report is read. |
 | `STALE_AFTER_HOURS` | 6 | After this long without a successful read, bed numbers are treated as unknown. |
 | `OPERATOR_TIMEOUT_SECONDS` | 300 | If an operator doesn't answer in time, the next shelter is asked. |
-| `TRANSPORT_RADIUS_KM` | 3 | Radius for "driver needed" alerts (volunteers can widen it per request). |
+| `TRANSPORT_RADIUS_KM` | 3 | Radius for "driver needed" alerts to helpers who offered rides (the reporting helper can widen it per request). |
 | `TILE_URL` | OpenStreetMap | Map tiles for the browser. Use your own tile service in production. |
 | `DEMO_URL` | none | Where "Try the demo" links point, for example a separate demo server's `https://…/demo`. Without it the link shows only on a server in demo mode and goes to its own `/demo`. |
 
@@ -75,17 +75,18 @@ Copy `.env.example` to `.env`. The important settings:
 
 | Role | Who | Can |
 |---|---|---|
-| Helper | anyone, self sign-up with a mobile number | report people who need shelter, follow their rescues, take the person to the shelter themselves or ask for a driver |
-| Volunteer | people with a vehicle who drive (same account type as a helper, with driving switched on) | everything a helper can do, plus get alerts for people within 3 km who need a ride, navigate to the pickup and drive them to the confirmed bed |
+| Helper | anyone, self sign-up with a mobile number | report people who need shelter, follow their rescues, take the person to the shelter themselves or ask for a ride. A helper with a vehicle can also **offer rides** (a switch at sign-up and in Profile): they then get alerts for people within 3 km who need a ride, navigate to the pickup and drive them to the confirmed bed. |
 | Shelter operator | one per shelter: shelter staff request access and an administrator approves, or an administrator invites them | see and answer requests for **their shelter only**, watch the driver approach, confirm handover |
-| Administrator | DUSIB staff (Sign in → DUSIB administrator) | approve and invite operators, invite administrators, move or suspend accounts, fix shelter map locations, watch the data feed, act on escalated rescues, read the audit log |
+| Administrator | DUSIB staff only, not in the public sign-in menus: the quiet **DUSIB staff** link in the landing page footer, or `/app#/login/admin` | approve and invite operators, invite administrators, move or suspend accounts, fix shelter map locations, watch the data feed, act on escalated rescues, read the audit log |
 
 1. Open the one-time setup link from the console and create the first administrator account.
 2. Shelter staff open **Sign in → Shelter operator → Request operator access**, pick their shelter and choose a password. An administrator sees the request under **Operators → Access requests** and approves or declines it; once approved, the operator signs in with that number and password. A pending request grants nothing and does not hold the shelter.
    Alternatively, in **Operators**, add an operator for a shelter yourself. Each gets a one-time link (valid 72 h) to set a password. An operator stays bound to that shelter until an administrator moves them; the database enforces one operator per shelter.
 3. In **Shelters**, set the map location of any shelter that lacks one (183 of the 369 shelters in the shipped list have coordinates, taken from DUSIB's own shelter pages). Only shelters with a location and an operator receive requests.
 
-The public site offers four sign-ins: **Helper**, **Volunteer**, **Shelter operator** and **DUSIB administrator**. There are no built-in demo accounts or demo data unless you switch on demo mode.
+The public site offers two sign-ins: **Helper** and **Shelter operator**. Giving rides is a per-helper switch, not a separate account; older links to the volunteer sign-in (`#/login/driver`, `#/register/driver`) open the helper pages. Signing in never changes that switch. There are no built-in demo accounts or demo data unless you switch on demo mode.
+
+In the database and API a helper account has the role value `volunteer` (kept to avoid a table rebuild); it means helper account.
 
 ## Demo mode
 
@@ -99,23 +100,23 @@ DEMO_MODE=true python run.py
 
 In demo mode `/` is a gateway with two buttons: **Enter WarmRoute** opens the normal landing page (now at `/home`; `/index.html` and deep links such as `/app#/login/helper` work as before) and **Try demo without login** opens `/demo`. With demo mode off, `/` is the landing page exactly as before and the gateway does not exist.
 
-`/demo` begins with an intro for viewers: who is in the story (Asha the helper at the pickup, Rahul the volunteer and his distance from it, and how many shelter operators there are), a table of the operators nearest the pickup with each shelter's DUSIB bed count, what is real and what is simulated, and the five steps. Nothing signs in until **Start the demo** (Enter works). Start loads the three phones side by side and switches sound on:
+`/demo` begins with an intro for viewers: who is in the story (Helper 1, Asha, at the pickup; Helper 2, Rahul, who offered rides with his e-rickshaw, and his distance from it; and how many shelter operators there are), a table of the operators nearest the pickup with each shelter's DUSIB bed count, what is real and what is simulated, and the five steps. Nothing signs in until **Start the demo** (Enter works). Start loads the three phones (Helper 1, Helper 2, Shelter operator) side by side and switches sound on:
 
-1. The helper reports a man at Kashmere Gate ISBT and picks "I can't transport them".
-2. The nearest shelter's operator and the volunteer (about 1 km away) are alerted at the same moment.
+1. Helper 1 reports a man at Kashmere Gate ISBT and picks "I can't transport them".
+2. The shelter operator and Helper 2 (about 1 km away) are alerted at the same moment.
 3. The operator declines; WarmRoute asks the next shelter, and the operator phone becomes that shelter's operator.
-4. The operator accepts; the volunteer claims the ride, starts the trip and presses **Simulate the drive**.
-5. The volunteer arrives and the operator confirms the handover.
+4. The operator accepts; Helper 2 claims the ride, starts the trip and presses **Simulate the drive** (only Helper 2's phone has it).
+5. Helper 2 arrives and the operator confirms the handover.
 
 **Reset demo** clears every rescue, notification and photo, unloads the three phones and returns to the intro, so the next run starts from the same place. A reset from another tab, or reloading the page, also returns to the intro.
 
-**Sound:** each kind of update has its own short tone (a new request for an operator, a ride offer for a volunteer, an accepted shelter or found driver, a reroute after a decline, an arrival or handover). The header has a sound on/off switch and **Test sound**. If a browser still blocks audio in a phone, that phone shows "Tap to enable sound". Outside the demo the app plays the same tones after the person's first tap or key press.
+**Sound:** each kind of update has its own short tone (a new request for an operator, a ride offer for a helper who offered rides, an accepted shelter or found driver, a reroute after a decline, an arrival or handover). The header has a sound on/off switch and **Test sound**. If a browser still blocks audio in a phone, that phone shows "Tap to enable sound". Outside the demo the app plays the same tones after the person's first tap or key press.
 
 What is real and what is simulated:
 
 - **Real:** the shelters, their map locations and DUSIB's own occupancy count. Demo mode replays a saved copy of the official report (`warmroute/demo_data/dusib_snapshot.html`, read from delhishelterboard.in; it holds no staff names or phone numbers) instead of reading it live, and every screen names the night it is from.
 - **Simulated:** the people, their phones' GPS and the drive (a straight line, so the drive works without a Google key). Every demo phone carries a yellow "Demo" ribbon.
-- Demo accounts: helper 9000000101 / `demo-helper`, volunteer 9000000102 / `demo-volunteer`, and an operator with a made-up name for every shelter within 4 km of the pickup (password `demo-operator`). The demo pages never show these numbers or passwords. An operator that does not answer is skipped after 90 seconds.
+- Demo accounts: Helper 1 (Asha) 9000000101 / `demo-helper-1`, Helper 2 (Rahul, offers rides) 9000000102 / `demo-helper-2`, and an operator with a made-up name for every shelter within 4 km of the pickup (password `demo-operator`). The demo pages never show these numbers or passwords. An operator that does not answer is skipped after 90 seconds.
 
 Never switch demo mode on for a real deployment: it lets anyone sign in as the demo accounts, and `/demo` and `/api/demo/*` exist only while it is on.
 
@@ -177,7 +178,7 @@ The suite uses the standard library only. It drives the real application through
 | 11 | Simultaneous claims: exactly one succeeds | `S11SimultaneousClaims` |
 | 12 | Arrival and handover: COMPLETED, tracking stops | `S12ArrivalAndHandover` |
 
-The suite also covers operator timeouts, bed holds, cancellation, roles and permissions, CSRF, login rate limiting, the HTTP server, the live event stream and upload limits. The full flow was also run in Chromium (Playwright, iPhone 13 emulation for the volunteer) against the live DUSIB report.
+The suite also covers operator timeouts, bed holds, cancellation, roles and permissions, CSRF, login rate limiting, the HTTP server, the live event stream and upload limits. The full flow was also run in Chromium (Playwright, iPhone 13 emulation for the helper giving the ride) against the live DUSIB report.
 
 ## Deployment
 

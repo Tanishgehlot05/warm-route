@@ -26,10 +26,8 @@
       <details class="signin-menu">
         <summary class="btn btn-ghost">Sign in <span class="caret" aria-hidden="true"></span></summary>
         <div class="signin-list">
-          <a href="/app#/login/helper"><strong>Helper</strong><span>Report someone who needs shelter</span></a>
-          <a href="/app#/login/driver"><strong>Volunteer</strong><span>Drive people to a confirmed bed</span></a>
+          <a href="/app#/login/helper"><strong>Helper</strong><span>Report someone, and give rides if you offered to</span></a>
           <a href="/app#/login/operator"><strong>Shelter operator</strong><span>Answer bed requests for your shelter</span></a>
-          <a href="/app#/login/admin"><strong>DUSIB administrator</strong><span>Approve operators and manage shelters</span></a>
         </div>
       </details>
     </nav>
@@ -51,7 +49,6 @@
         <div class="signin-as" aria-label="Sign in as">
           <span>Sign in as</span>
           <a href="/app#/login/helper">Helper</a>
-          <a href="/app#/login/driver">Volunteer</a>
           <a href="/app#/login/operator">Shelter operator</a>
         </div>
         <p class="service-contact">Shelter information: <a href="tel:14461">call DUSIB on 14461</a></p>
@@ -94,7 +91,7 @@
         </li>
         <li>
           <h3>Arrange a ride</h3>
-          <p>Take them yourself, or ask for help. Only volunteers within 3 km hear about it, without names or photos. The first to accept drives.</p>
+          <p>Take them yourself, or ask for help. Only helpers who offered rides within 3 km hear about it, without names or photos. The first to accept drives.</p>
         </li>
         <li>
           <h3>Handover</h3>
@@ -109,26 +106,16 @@
       <details class="service-detail">
         <summary id="roles-title">Who handles a shelter request?</summary>
         <div class="service-detail-body">
-      <div class="role-cols">
+      <div class="role-cols two">
         <div>
           <h3>Helpers</h3>
-          <p>Anyone can sign up with a phone number to report people who need shelter and follow each rescue live. A helper can take the person to the shelter themselves, or ask for a driver.</p>
+          <p>Anyone can sign up with a phone number to report people who need shelter and follow each rescue live. A helper can take the person to the shelter themselves, or ask nearby helpers for a ride. Helpers with a vehicle can offer rides: they are alerted when someone within 3 km needs one, get directions to the pickup, and drive them to the confirmed bed.</p>
           <p class="role-links"><a href="/app#/login/helper">Helper sign in</a> <a href="/app#/register/helper">Become a helper</a></p>
-        </div>
-        <div>
-          <h3>Volunteers</h3>
-          <p>Volunteers with a vehicle are alerted when someone within 3 km needs a ride, get directions to the pickup, and drive them to the confirmed bed.</p>
-          <p class="role-links"><a href="/app#/login/driver">Volunteer sign in</a> <a href="/app#/register/driver">Sign up to drive</a></p>
         </div>
         <div>
           <h3>Shelter operators</h3>
           <p>Each shelter has one operator account, tied to that shelter. Shelter staff request access and a DUSIB administrator approves it. Operators see requests for their shelter only and answer each one.</p>
           <p class="role-links"><a href="/app#/login/operator">Operator sign in</a> <a href="/app#/operator-access">Request operator access</a></p>
-        </div>
-        <div>
-          <h3>DUSIB administrators</h3>
-          <p>DUSIB staff approve shelter operators, fix shelter locations, watch the official data feed, and step in when no shelter can take someone.</p>
-          <p class="role-links"><a href="/app#/login/admin">Administrator sign in</a></p>
         </div>
       </div>
         </div>
@@ -154,7 +141,7 @@
         <div class="service-detail-body">
       <ul class="plain-list">
         <li>Photos are optional, shrunk on your phone (which also strips hidden location data), and shown only to the shelter operator handling the request, the driver who accepted, and DUSIB administrators. Deleted 7 days after the rescue closes.</li>
-        <li>Nearby volunteers are told the group size and a rough area. Never a photo, a name or the exact spot until they accept.</li>
+        <li>Nearby helpers who offered rides are told the group size and a rough area. Never a photo, a name or the exact spot until they accept.</li>
         <li>Location sharing runs only during an active trip and stops on arrival or cancellation.</li>
       </ul>
       <p><a href="/privacy">Read the full privacy notice</a></p>
@@ -168,7 +155,7 @@
   <footer class="site-foot">
     <p>Shelter list and occupancy: Delhi Urban Shelter Improvement Board (DUSIB), delhishelterboard.in. Map data © OpenStreetMap contributors. Road routing: Google Maps Platform.</p>
     <p>WarmRoute is an independent open-source project and is not an official Government of Delhi service unless deployed by it.</p>
-    <p><a href="https://github.com/Tanishgehlot05/warm-route" rel="noopener">Source code and deployment guide</a> · <a href="/privacy">Privacy notice</a></p>
+    <p><a href="https://github.com/Tanishgehlot05/warm-route" rel="noopener">Source code and deployment guide</a> · <a href="/privacy">Privacy notice</a> · <a class="staff-link" href="/app#/login/admin">DUSIB staff</a></p>
   </footer>
 
   <script src="/vendor/leaflet/leaflet.js"></script>
