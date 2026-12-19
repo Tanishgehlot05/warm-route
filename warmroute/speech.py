@@ -137,13 +137,13 @@ class Speech:
         with self._lock:
             hit = self._mem.get(k)
         if hit:
-            awsx.record("polly", "cache", 0, True, None, "spoken alert from memory cache (no Polly call)")
-            return hit
+            return hit   # no AWS call: nothing to show in the activity strip
         bucket = self.s.archive_bucket
         if bucket:
             try:
                 res = awsx.call("s3", "GetObject", lambda c: c.get_object(Bucket=bucket, Key=f"polly-cache/{k}.mp3"),
-                                note="spoken alert from the S3 cache")
+                                note="spoken alert from the S3 cache", expected=("NoSuchKey", "404"),
+                                expected_note="spoken alert not in the S3 cache yet")
                 data = res["Body"].read()
                 self._remember(k, data)
                 return data
@@ -166,6 +166,10 @@ class Speech:
             if len(self._mem) > 300:
                 self._mem.clear()
             self._mem[k] = data
+
+    def clear_cache(self) -> None:
+        """Forget the in-memory clips (the demo's Reset, so each run shows its AWS calls)."""
+        self._mem.clear()
 
     @staticmethod
     def _put_cache(bucket, k, data) -> None:

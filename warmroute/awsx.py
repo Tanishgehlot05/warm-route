@@ -163,8 +163,12 @@ def annotate_last(service: str, note: str) -> None:
                 return
 
 
-def call(service: str, operation: str, fn, note: str | None = None):
-    """Run fn(client) once, record it, and turn every failure into AwsUnavailable."""
+def call(service: str, operation: str, fn, note: str | None = None, expected: tuple = (), expected_note: str = ""):
+    """Run fn(client) once, record it, and turn every failure into AwsUnavailable.
+
+    expected: error codes that are a normal answer, not a failure (a cache miss is NoSuchKey).
+    They are recorded as successful calls with expected_note, are not counted as errors, and
+    still raise AwsUnavailable so the caller can take the other path."""
     c = client(service)
     t0 = time.monotonic()
     try:
@@ -172,6 +176,9 @@ def call(service: str, operation: str, fn, note: str | None = None):
     except Exception as e:
         ms = (time.monotonic() - t0) * 1000
         code = _error_code(e)
+        if code in expected:
+            record(service, operation, ms, True, None, expected_note or note)
+            raise AwsUnavailable(f"{service} {operation}: {code}", code) from None
         record(service, operation, ms, False, code, note)
         log.warning("AWS %s.%s failed after %d ms: %s", service, operation, ms, code)
         for h in list(_error_hooks.values()):

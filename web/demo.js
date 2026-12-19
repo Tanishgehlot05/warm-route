@@ -202,7 +202,7 @@
   // One line per AWS call the server made, newest first: which service, what it did, how long it
   // took. The server sends no ids, phone numbers or message bodies, so none can show here.
   const SERVICE = { "geo-routes": "Amazon Location", polly: "Amazon Polly", sns: "Amazon SNS", s3: "Amazon S3",
-    rekognition: "Amazon Rekognition", ssm: "Parameter Store" };
+    rekognition: "Amazon Rekognition", ssm: "Parameter Store", cloudwatch: "Amazon CloudWatch" };
   let awsPoll = null;
   function awsTime(t) {
     return new Date(t * 1000).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false, timeZone: "Asia/Kolkata" });
@@ -210,7 +210,7 @@
   function drawAws(out) {
     const list = $("#aws-list"), sum = $("#aws-sum");
     if (!out.enabled) {
-      sum.textContent = "AWS not configured on this machine. Everything else works the same.";
+      sum.textContent = (out.reason || "AWS not configured on this machine") + ". Everything else works the same.";
       list.innerHTML = "";
       return;
     }

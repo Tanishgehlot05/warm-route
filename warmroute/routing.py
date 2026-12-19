@@ -118,6 +118,10 @@ class _Cache:
                 return hit[1]
         return None
 
+    def clear_cache(self):
+        with self._lock:
+            self._cache.clear()
+
     def _store(self, key, value):
         with self._lock:
             if len(self._cache) > 5000:
@@ -338,6 +342,11 @@ class ChainRouter:
         self.fallback_since: float | None = None   # all providers failing since (monotonic); used by ops alerts
         self.last_provider: str | None = None
         self._lock = threading.Lock()
+
+    def clear_cache(self):
+        for p in self.providers:
+            if hasattr(p, "clear_cache"):
+                p.clear_cache()
 
     def _run(self, what: str, *args):
         from . import awsx

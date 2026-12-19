@@ -156,6 +156,10 @@ def reset(app) -> None:
     """Forget every rescue, notification and photo; keep the cast and the shelter data."""
     from . import awsx
     awsx.clear_activity()   # the demo page's AWS strip starts empty again
+    # Forget cached routes and spoken clips too, so the next run shows its AWS calls instead of cache hits.
+    for part in (getattr(app, "router", None), getattr(app, "speech", None)):
+        if hasattr(part, "clear_cache"):
+            part.clear_cache()
     with app.db.tx() as tx:
         photo_ids = [r["id"] for r in tx.all("SELECT id FROM photos")]
         for t in ("transport_offers", "attempts", "notifications", "shelter_nights", "cleared_requests"):

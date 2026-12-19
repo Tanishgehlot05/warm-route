@@ -79,6 +79,17 @@ class AwsBase(unittest.TestCase):
 
 # ---------------------------------------------------------------- routing
 class Routing(AwsBase):
+    def test_demo_reset_forgets_cached_routes(self):
+        from warmroute import demo
+        vol = self.w.helper()
+        self.create(vol)
+        n = self.fake.ops("geo-routes").count("calculate_route_matrix")
+        self.create(vol)
+        self.assertEqual(self.fake.ops("geo-routes").count("calculate_route_matrix"), n)   # 5-minute cache
+        demo.reset(self.w.app)
+        self.create(self.w.helper())
+        self.assertGreater(self.fake.ops("geo-routes").count("calculate_route_matrix"), n)
+
     def test_amazon_location_ranks_shelters_and_draws_the_route(self):
         req = self.create(self.w.helper())
         self.assertEqual(req["destination"]["attempt"]["routing"], "aws-location")
@@ -451,6 +462,9 @@ class Polly(AwsBase):
         self.assertNotIn("SECRET", text)
         self.assertNotIn("Asha", text)
         self.assertEqual((synth[0]["VoiceId"], synth[0]["Engine"], synth[0]["LanguageCode"]), ("Kajal", "neural", "hi-IN"))
+        miss = [e for e in awsx.activity() if e["service"] == "s3" and e["operation"] == "GetObject"]
+        self.assertTrue(miss and miss[0]["ok"], miss)        # a cache miss is not shown as a failure
+        self.assertEqual(miss[0]["note"], "spoken alert not in the S3 cache yet")
         op.call("GET", f"/api/requests/{req['id']}/alert-audio?lang=hi")
         self.assertEqual(len([o for o in self.fake.ops("polly") if o == "synthesize_speech"]), 1)   # memory cache
         self.assertTrue(any(k.startswith("polly-cache/") for b, k in self.fake.s3))                 # and S3 cache
