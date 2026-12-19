@@ -11,6 +11,9 @@ Modes: ``bike`` (motorbike or scooter), ``car`` (car, auto or e-rickshaw), ``bus
 
 Providers, best first:
 
+0. Amazon Location Service Routes API v2 (when AWS is on): car, motorbike (its
+   "Scooter" mode) and walking, with turn-by-turn steps. A response is used only if
+   it has a route line and steps; otherwise the next provider is asked.
 1. Google Routes API (``GOOGLE_MAPS_API_KEY``): car, two-wheeler, transit (bus and
    metro with line numbers and stops) and walking.
 2. OpenStreetMap routing (``DIRECTIONS_OSM_URL``, by default the free FOSSGIS servers
@@ -174,6 +177,113 @@ class GoogleDirections:
                 "path": path, "steps": steps}
 
 
+# ---------------------------------------------------------------- Amazon Location Service (Routes v2)
+AWS_MODE = {"car": "Car", "bike": "Scooter", "walk": "Pedestrian"}
+AWS_STEER = {"Left": "left", "Right": "right", "Straight": "straight"}
+STEP_DETAILS = ("TurnStepDetails", "KeepStepDetails", "ExitStepDetails", "RampStepDetails", "UTurnStepDetails",
+                "RoundaboutEnterStepDetails", "RoundaboutExitStepDetails", "RoundaboutPassStepDetails",
+                "EnterHighwayStepDetails", "ContinueHighwayStepDetails")
+
+
+def _road(step: dict) -> str:
+    for k in ("NextRoad", "CurrentRoad"):
+        r = step.get(k) or {}
+        for name in r.get("RoadName") or []:
+            if name.get("Value"):
+                return name["Value"]
+        for num in r.get("RouteNumber") or []:
+            if num.get("Value"):
+                return num["Value"]
+    return ""
+
+
+def aws_step_text(step: dict) -> tuple[str, str]:
+    t = step.get("Type") or "Continue"
+    det = next((step[k] for k in STEP_DETAILS if step.get(k)), {}) or {}
+    steer = AWS_STEER.get(det.get("SteeringDirection"), "straight")
+    intensity = det.get("TurnIntensity")
+    icon = steer
+    if steer in ("left", "right") and intensity == "Slight":
+        icon = "slight-" + steer
+    elif steer in ("left", "right") and intensity == "Sharp":
+        icon = "sharp-" + steer
+    road = _road(step)
+    onto = (" onto " + road) if road else ""
+    if step.get("Instruction"):
+        text = step["Instruction"]
+    elif t == "Depart":
+        text, icon = "Start" + onto, "depart"
+    elif t == "Arrive":
+        text, icon = "Arrive at the destination", "arrive"
+    elif t.startswith("Roundabout"):
+        text, icon = "At the roundabout, follow the road" + onto, "roundabout"
+    elif t == "UTurn":
+        text, icon = "Make a U-turn" + onto, "uturn"
+    elif t == "Turn":
+        text = {"left": "Turn left", "right": "Turn right"}.get(steer, "Continue") + onto
+    elif t == "Keep":
+        text = {"left": "Keep left", "right": "Keep right"}.get(steer, "Keep straight") + onto
+    else:
+        text = "Continue" + onto
+    if t == "Depart":
+        icon = "depart"
+    elif t == "Arrive":
+        icon = "arrive"
+    return text, icon
+
+
+class AwsDirections:
+    name = "aws-location"
+
+    def get(self, origin, dest, mode):
+        from . import awsx
+        if mode not in AWS_MODE:
+            raise RoutingUnavailable("Amazon Location Service has no public transport directions")
+        try:
+            res = awsx.call("geo-routes", "CalculateRoutes", lambda c: c.calculate_routes(
+                Origin=[origin[1], origin[0]], Destination=[dest[1], dest[0]], TravelMode=AWS_MODE[mode],
+                LegGeometryFormat="Simple", TravelStepType="TurnByTurn", Languages=["en"]),
+                note=f"turn-by-turn directions ({mode})")
+        except awsx.AwsUnavailable as e:
+            raise RoutingUnavailable(f"Amazon Location Service is unavailable ({e.code})")
+        routes = res.get("Routes") or []
+        if not routes:
+            raise RoutingUnavailable("Amazon Location Service found no route for this mode")
+        out = self.parse(routes[0], mode)
+        if len(out["path"]) < 2 or len(out["steps"]) < 2:
+            awsx.annotate_last("geo-routes", "no usable steps; used the next directions service")
+            raise RoutingUnavailable("Amazon Location Service gave no usable steps")
+        return out
+
+    @staticmethod
+    def parse(route, mode) -> dict:
+        from .routing import aws_totals
+        path: list = []
+        steps: list = []
+        for leg in route.get("Legs") or []:
+            pts = [[p[1], p[0]] for p in ((leg.get("Geometry") or {}).get("LineString") or []) if len(p) >= 2]
+            base = len(path)
+            if path and pts and path[-1] == pts[0]:
+                pts = pts[1:]
+                base -= 1
+            path.extend(pts)
+            det = leg.get("VehicleLegDetails") or leg.get("PedestrianLegDetails") or {}
+            for st in det.get("TravelSteps") or []:
+                if st.get("Type") == "Arrive":
+                    continue
+                text, icon = aws_step_text(st)
+                idx = max(0, min(len(path) - 1, base + int(st.get("GeometryOffset") or 0))) if path else 0
+                steps.append({"text": text, "maneuver": icon, "distanceM": int(st.get("Distance") or 0),
+                              "durationS": int(st.get("Duration") or 0), "at": path[idx] if path else None,
+                              "startIndex": idx})
+        if path:
+            steps.append({"text": "Arrive at the destination", "maneuver": "arrive", "distanceM": 0, "durationS": 0,
+                          "at": path[-1], "startIndex": len(path) - 1})
+        dist, dur = aws_totals(route)
+        return {"mode": mode, "provider": "aws-location", "estimate": False, "distanceM": dist, "durationS": dur,
+                "path": path, "steps": steps}
+
+
 # ---------------------------------------------------------------- OpenStreetMap routing (OSRM)
 def osrm_text(m: dict, name: str, exit_no=None) -> tuple[str, str]:
     t, mod = m.get("type"), (m.get("modifier") or "straight")
@@ -298,7 +408,10 @@ class Directions:
 
 
 def make_directions(settings) -> Directions:
+    from . import awsx
     providers = []
+    if getattr(settings, "routing_provider", "auto") in ("auto", "aws") and awsx.enabled():
+        providers.append(AwsDirections())
     if settings.google_maps_api_key:
         providers.append(GoogleDirections(settings.google_maps_api_key, settings.routes_base_url))
     osm = (settings.directions_osm_url or "").strip()

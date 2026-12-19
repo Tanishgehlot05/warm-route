@@ -42,6 +42,26 @@ def snapshot_fetch(url, start, end, timeout=60) -> str:
         return f.read()
 
 
+REPLAY = {"source": "bundled", "key": None}
+
+
+def make_fetch(settings):
+    """The demo's DUSIB "fetch": an archived report from S3 when DEMO_ARCHIVE_NIGHT is set
+    (YYYY-MM-DD, or "latest"), otherwise the copy bundled with the code. Falls back to the
+    bundled copy whenever the archive cannot be read."""
+    def fetch(url, start, end, timeout=60) -> str:
+        want = (getattr(settings, "demo_archive_night", "") or "").strip()
+        if want:
+            from . import dusib
+            got = dusib.newest_archive(settings, None if want == "latest" else want)
+            if got:
+                REPLAY.update(source="archive", key=got[0])
+                return got[1]
+        REPLAY.update(source="bundled", key=None)
+        return snapshot_fetch(url, start, end, timeout)
+    return fetch
+
+
 def _user(tx, phone):
     return tx.one("SELECT * FROM users WHERE phone = ?", (phone,))
 
@@ -130,6 +150,8 @@ def _demo_operators(tx) -> list:
 
 def reset(app) -> None:
     """Forget every rescue, notification and photo; keep the cast and the shelter data."""
+    from . import awsx
+    awsx.clear_activity()   # the demo page's AWS strip starts empty again
     with app.db.tx() as tx:
         photo_ids = [r["id"] for r in tx.all("SELECT id FROM photos")]
         for t in ("transport_offers", "attempts", "notifications", "shelter_nights", "cleared_requests"):
@@ -194,7 +216,8 @@ def state(app) -> dict:
         night = tx.one("SELECT latest_night FROM source_status WHERE id = 'dusib'")
         ops = tx.one("SELECT COUNT(*) AS n FROM users WHERE role = 'operator' AND phone LIKE '900000%'")["n"]
     return {"epoch": getattr(app, "demo_epoch", 0), "currentShelter": dict(sh) if sh else None, "pickup": PICKUP,
-            "helper2Base": HELPER_2_BASE, "replayNight": night["latest_night"] if night else None, "operators": ops}
+            "helper2Base": HELPER_2_BASE, "replayNight": night["latest_night"] if night else None, "operators": ops,
+            "replaySource": REPLAY["source"]}
 
 
 def cast(app) -> dict:

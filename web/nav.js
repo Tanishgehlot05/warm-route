@@ -224,7 +224,7 @@
         (d.note ? '<p class="hint nav-note">' + esc(d.note) + "</p>" : "") +
         '<details class="nav-steps"' + (wasOpen ? " open" : "") + '><summary>All ' + d.steps.length + " steps</summary><ol>" + allSteps + "</ol></details>" +
         '<p class="nav-foot"><a href="' + esc(d.googleMapsUrl) + '" target="_blank" rel="noopener">Open in Google Maps</a>' +
-          '<span class="hint">' + esc({ "google-routes": "Route: Google Maps", openstreetmap: "Route: OpenStreetMap", estimate: "No routing service reached" }[d.provider] || "") + "</span></p>";
+          '<span class="hint">' + esc({ "aws-location": "Route: Amazon Location Service", "google-routes": "Route: Google Maps", openstreetmap: "Route: OpenStreetMap", estimate: "No routing service reached" }[d.provider] || "") + "</span></p>";
       bind();
     }
 

@@ -24,7 +24,8 @@ def user_view(u, include_phone=True) -> dict:
     out = {"id": u["id"], "name": u["name"], "role": u["role"], "status": u["status"],
            "shelterId": u["shelter_id"], "transportOptIn": bool(u["transport_opt_in"]), "vehicle": u["vehicle"],
            "baseLocation": {"lat": u["base_lat"], "lng": u["base_lng"]} if u["base_lat"] is not None else None,
-           "liveLocationAt": u["live_at"], "createdAt": u["created_at"]}
+           "liveLocationAt": u["live_at"], "createdAt": u["created_at"],
+           "smsOptIn": bool(u["sms_opt_in"]) if "sms_opt_in" in u.keys() else False}
     if include_phone:
         out["phone"] = u["phone"]
     return out
@@ -67,6 +68,10 @@ def update_profile(tx, user, body) -> None:
         sets.append("transport_opt_in = ?"); vals.append(1 if body["transportOptIn"] else 0)
         if not body["transportOptIn"]:
             sets += ["live_lat = NULL", "live_lng = NULL", "live_accuracy = NULL", "live_at = NULL"]
+    if "smsOptIn" in body:
+        if user["role"] == "admin" and body["smsOptIn"]:
+            raise ApiError(400, "not_for_admins", "Texts are for helpers who give rides and shelter operators.")
+        sets.append("sms_opt_in = ?"); vals.append(1 if body["smsOptIn"] else 0)
     if "baseLocation" in body:
         b = body["baseLocation"]
         if b is None:

@@ -86,6 +86,30 @@ class Settings:
     tile_url: str = "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
     tile_attribution: str = "&copy; OpenStreetMap contributors"
 
+    # AWS (all optional; see docs/AWS_SETUP.md). Credentials come only from boto3's default chain.
+    aws_enabled: bool = False                 # master switch; nothing below is used while it is off
+    aws_region: str = "ap-south-1"
+    aws_location_region: str = ""             # Amazon Location Routes; empty = aws_region
+    routing_provider: str = "auto"            # auto (aws, then google, then straight line) | aws | google | none
+    photo_store: str = "local"                # local | s3
+    photo_bucket: str = ""
+    archive_bucket: str = ""                  # raw DUSIB reports (archive/dusib/...) and Polly cache (polly-cache/...)
+    backup_bucket: str = ""                   # used by scripts/backup.sh, not by the app
+    sns_alert_topic_arn: str = ""             # escalations and operations alerts (no personal data)
+    sns_demo_topic_arn: str = ""              # demo mode: where "texts" go instead of real phones
+    sms_enabled: bool = False                 # texts to opted-in people; best effort only
+    sms_per_user_per_hour: int = 6
+    sms_per_day: int = 100
+    demo_sms_sink: str = ""                   # demo mode: comma-separated numbers that may receive texts
+    polly_enabled: bool = False
+    polly_voice: str = "Kajal"                # a Hindi-capable voice; checked with DescribeVoices at first use
+    polly_engine: str = "neural"
+    rekognition_enabled: bool = False
+    emf_metrics: bool = False                 # print CloudWatch Embedded Metric Format lines to stdout
+    log_format: str = "text"                  # text | json (one JSON object per line, for CloudWatch Logs)
+    ssm_prefix: str = ""                      # e.g. /warmroute/real/ : read once at start, below env vars
+    demo_archive_night: str = ""              # demo: replay this night (YYYY-MM-DD) from the archive bucket; "latest"
+
     demo_mode: bool = False                   # DEMO_MODE=true: seeded cast, replayed DUSIB night, /demo page
     demo_url: str = ""                        # DEMO_URL: where "Try the demo" links point (another server's /demo)
     trust_proxy: bool = False                 # behind a load balancer: read X-Forwarded-For / -Proto
@@ -95,6 +119,8 @@ class Settings:
     @classmethod
     def from_env(cls) -> "Settings":
         load_dotenv(os.path.join(ROOT, ".env"))
+        from .awsx import apply_ssm_defaults
+        apply_ssm_defaults()  # SSM_PREFIX: Parameter Store values sit below real env vars and .env
         s = cls()
         s.data_dir = os.environ.get("DATA_DIR") or s.data_dir
         s.host = os.environ.get("HOST") or s.host
@@ -123,6 +149,30 @@ class Settings:
         s.trust_proxy = _bool("TRUST_PROXY", s.trust_proxy)
         s.demo_mode = _bool("DEMO_MODE", s.demo_mode)
         s.demo_url = (os.environ.get("DEMO_URL") or "").strip()
+        s.aws_enabled = _bool("AWS_ENABLED", s.aws_enabled)
+        s.aws_region = (os.environ.get("AWS_REGION") or os.environ.get("AWS_DEFAULT_REGION") or s.aws_region).strip()
+        s.aws_location_region = (os.environ.get("AWS_LOCATION_REGION") or "").strip()
+        s.routing_provider = (os.environ.get("ROUTING_PROVIDER") or s.routing_provider).strip().lower()
+        if s.routing_provider not in ("auto", "aws", "google", "none"):
+            s.routing_provider = "auto"
+        s.photo_store = (os.environ.get("PHOTO_STORE") or s.photo_store).strip().lower()
+        s.photo_bucket = (os.environ.get("PHOTO_BUCKET") or "").strip()
+        s.archive_bucket = (os.environ.get("ARCHIVE_BUCKET") or "").strip()
+        s.backup_bucket = (os.environ.get("BACKUP_BUCKET") or "").strip()
+        s.sns_alert_topic_arn = (os.environ.get("SNS_ALERT_TOPIC_ARN") or "").strip()
+        s.sns_demo_topic_arn = (os.environ.get("SNS_DEMO_TOPIC_ARN") or "").strip()
+        s.sms_enabled = _bool("SMS_ENABLED", s.sms_enabled)
+        s.sms_per_user_per_hour = _int("SMS_PER_USER_PER_HOUR", s.sms_per_user_per_hour)
+        s.sms_per_day = _int("SMS_PER_DAY", s.sms_per_day)
+        s.demo_sms_sink = (os.environ.get("DEMO_SMS_SINK") or "").strip()
+        s.polly_enabled = _bool("POLLY_ENABLED", s.polly_enabled)
+        s.polly_voice = (os.environ.get("POLLY_VOICE") or s.polly_voice).strip()
+        s.polly_engine = (os.environ.get("POLLY_ENGINE") or s.polly_engine).strip()
+        s.rekognition_enabled = _bool("REKOGNITION_ENABLED", s.rekognition_enabled)
+        s.emf_metrics = _bool("EMF_METRICS", s.emf_metrics)
+        s.log_format = (os.environ.get("LOG_FORMAT") or s.log_format).strip().lower()
+        s.ssm_prefix = (os.environ.get("SSM_PREFIX") or "").strip()
+        s.demo_archive_night = (os.environ.get("DEMO_ARCHIVE_NIGHT") or "").strip()
         if s.demo_mode and "OPERATOR_TIMEOUT_SECONDS" not in os.environ:
             s.operator_timeout_s = 90  # a shelter that does not answer is skipped quickly in a demo
         s.operator_timeout_s = max(60, s.operator_timeout_s)

@@ -20,8 +20,8 @@ import logging
 import threading
 from datetime import timedelta
 
+from . import alerts, metrics, util
 from . import availability as av
-from . import util
 from .db import dumps, loads
 from .eligibility import Party
 from .errors import ApiError
@@ -188,6 +188,7 @@ class Service:
                         f"Request created for {party.describe()}"
                         f" (location by {pickup['source']}, accuracy {round(pickup['accuracy'] or 0)} m"
                         f"{', with photo' if photo_id else ''})")
+        metrics.emit("RescuesCreated")
         self.route_next(rid)
         if transport:
             try:
@@ -270,7 +271,7 @@ class Service:
             for c, m in zip(best, res):
                 if m is None:
                     continue
-                routed.append({**c, "distanceM": m["distanceM"], "durationS": m["durationS"], "routing": self.router.name})
+                routed.append({**c, "distanceM": m["distanceM"], "durationS": m["durationS"], "routing": m.get("provider", self.router.name)})
             routed.sort(key=lambda c: (c["durationS"] if c["durationS"] is not None else 10 ** 9, c["distanceM"]))
             if routed:
                 return routed, None
@@ -278,6 +279,7 @@ class Service:
         except RoutingUnavailable as e:
             note = str(e)
             log.warning("routing unavailable: %s", note)
+        metrics.emit("RoutingFallbacks")
         return [{**c, "distanceM": int(c["straightM"]), "durationS": None, "routing": "straight-line"}
                 for c in best], "Distances are straight-line estimates because road routing is unavailable right now"
 
@@ -357,6 +359,7 @@ class Service:
         notify(tx, [op], r["id"], "operator_request", "New rescue request",
                f"{party.describe()}, {how} away. Accept or decline in WarmRoute.")
         if seq > 1:
+            tx.after(lambda: metrics.emit("Reroutes"))
             notify(tx, [r["created_by"], r.get("transport_user_id")], r["id"], "rerouting",
                    "Asking another shelter", f"Now asking {c['name']} ({how}).")
 
@@ -368,6 +371,9 @@ class Service:
                + (f" after {tried} shelter(s) declined or did not answer" if tried else "")
                + ". Escalated to the DUSIB administrators.")
         self._event(tx, r["id"], None, "escalated", msg)
+        tried_codes = list(r["excluded"])
+        tx.after(lambda: metrics.emit("Escalations"))
+        tx.after(lambda: alerts.escalated(tried_codes))
         notify(tx, admins(tx), r["id"], "escalated", "Rescue needs an administrator",
                f"No shelter confirmed admission for {Party(**r['party']).describe()}. Open WarmRoute to act.")
         notify(tx, [r["created_by"], r.get("transport_user_id")], r["id"], "escalated",
@@ -386,7 +392,7 @@ class Service:
         route, note = None, None
         try:
             got = self.router.route(origin, (sh["lat"], sh["lng"]))
-            route = {**got, "provider": self.router.name, "origin": {"lat": origin[0], "lng": origin[1], "at": at},
+            route = {"provider": self.router.name, **got, "origin": {"lat": origin[0], "lng": origin[1], "at": at},
                      "originKind": kind, "shelterId": sh["id"], "computedAt": util.iso()}
         except RoutingUnavailable as e:
             note = "No road route line right now; distances are straight-line estimates"
@@ -423,6 +429,8 @@ class Service:
                 tx.q("""UPDATE shelter_nights SET pending = MAX(0, pending - ?), admitted = admitted + ?
                         WHERE shelter_id = ? AND night = ?""", (att["held"], att["held"], sh["id"], r["night"]))
                 r = self._save(tx, r, shelter_state=ACCEPTED, offer_expires_at=None)
+                waited = max(0, int(util.age_s(r["created_at"])))
+                tx.after(lambda: (metrics.emit("OperatorAccepted"), metrics.emit("SecondsToShelterAccept", waited)))
                 self._event(tx, rid, user, "shelter_accepted",
                             f"{sh['name']} (NS {sh['id']}) confirmed admission" + (f": {note}" if note else ""))
                 notify(tx, [r["created_by"], r.get("transport_user_id")], rid, "shelter_accepted",
@@ -434,6 +442,7 @@ class Service:
                 r = self._save(tx, r, shelter_state=SEARCHING, excluded=r["excluded"] + [sh["id"]],
                                current_shelter_id=None, current_attempt_id=None, offer_expires_at=None, route=None)
                 moving = r["phase"] == IN_TRANSIT
+                tx.after(lambda: metrics.emit("OperatorDeclined"))
                 self._event(tx, rid, user, "shelter_rejected",
                             f"{sh['name']} declined: {REJECT_REASONS[reason]}" + (f" ({note})" if note else "")
                             + (". Rerouting from the driver's current position." if moving else ". Finding the next shelter."),
@@ -466,6 +475,7 @@ class Service:
             r = self._save(tx, r, shelter_state=SEARCHING, excluded=r["excluded"] + [sh["id"]],
                            current_shelter_id=None, current_attempt_id=None, offer_expires_at=None, route=None)
             moving = r["phase"] == IN_TRANSIT
+            tx.after(lambda: metrics.emit("OperatorDeclined"))
             self._event(tx, rid, user, "shelter_withdrawn",
                         f"{sh['name']} withdrew its acceptance: {REJECT_REASONS[reason]}" + (f" ({note})" if note else "")
                         + (". Rerouting from the driver's current position." if moving else "."),
@@ -494,6 +504,7 @@ class Service:
                 self._release_hold(tx, r, att, accepted=False)
                 r = self._save(tx, r, shelter_state=SEARCHING, excluded=r["excluded"] + [sh["id"]],
                                current_shelter_id=None, current_attempt_id=None, offer_expires_at=None, route=None)
+                tx.after(lambda: metrics.emit("OperatorTimeout"))
                 self._event(tx, rid, None, "shelter_timeout",
                             f"No answer from {sh['name']} within {self.s.operator_timeout_s // 60} min; asking the next shelter",
                             {"shelterId": sh["id"]})
@@ -546,16 +557,19 @@ class Service:
             return (u["base_lat"], u["base_lng"])
         return None
 
-    def _approx_area(self, tx, r) -> str:
+    def nearest_shelter_name(self, tx, r) -> str | None:
+        """The closest shelter to the pickup, if within 2.5 km: an approximate area, never the exact spot."""
         p = r["pickup"]
         best = None
         for s in tx.all("SELECT name, lat, lng FROM shelters WHERE lat IS NOT NULL"):
             d = util.haversine_m(p["lat"], p["lng"], s["lat"], s["lng"])
             if best is None or d < best[0]:
                 best = (d, s["name"])
-        if best and best[0] < 2500:
-            return f"near the {best[1]} shelter"
-        return "in your area"
+        return best[1] if best and best[0] < 2500 else None
+
+    def _approx_area(self, tx, r) -> str:
+        name = self.nearest_shelter_name(tx, r)
+        return f"near the {name} shelter" if name else "in your area"
 
     def _broadcast(self, tx, r, actor, radius_km: float) -> int:
         """Tell opted-in helpers inside the circle; no photo, no exact location, no names."""
