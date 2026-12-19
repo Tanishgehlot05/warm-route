@@ -25,6 +25,49 @@ class RoutingUnavailable(Exception):
     pass
 
 
+KEY_HELP = ("In Google Cloud: open the project that owns GOOGLE_MAPS_API_KEY, enable 'Routes API' "
+            "(APIs & Services > Library), make sure billing is on, and if the key has API restrictions "
+            "add 'Routes API' to them. Then restart WarmRoute.")
+
+
+def explain_http(code: int, body: str) -> tuple[str, bool]:
+    """-> (short reason for logs and staff, whether the key itself is refused)."""
+    low = body.lower()
+    if code in (401, 403) or "api_key_invalid" in low or "permission_denied" in low:
+        if "api_key_invalid" in low or "api key not valid" in low:
+            return "the Google Maps key is not valid", True
+        if "billing" in low:
+            return "billing is not enabled for the Google Maps key's project", True
+        return "the Google Maps key is not allowed to use the Routes API", True
+    if code == 429:
+        return "the Google Maps quota is used up for now", False
+    return f"Google Routes API answered HTTP {code}", False
+
+
+class KeyBreaker:
+    """After Google refuses the key, stop asking for a while instead of failing on every request."""
+
+    def __init__(self, pause_s: int = 600):
+        self.pause_s, self.until, self.reason = pause_s, 0.0, None
+        self._lock = threading.Lock()
+
+    def check(self):
+        with self._lock:
+            if self.until and time.monotonic() < self.until:
+                raise RoutingUnavailable(self.reason)
+
+    def trip(self, reason: str, body: str):
+        with self._lock:
+            first = not self.until or time.monotonic() >= self.until
+            self.until, self.reason = time.monotonic() + self.pause_s, reason
+        if first:
+            log.error("Google Routes API refused the key: %s. Falling back to straight-line distances for %d min. %s "
+                      "Google said: %s", reason, self.pause_s // 60, KEY_HELP, body[:300])
+
+
+BREAKER = KeyBreaker()
+
+
 def _dur(s) -> int | None:
     if isinstance(s, str) and s.endswith("s"):
         try:
@@ -62,6 +105,7 @@ class GoogleRouter:
         self.calls = 0
 
     def _post(self, path: str, body: dict, field_mask: str):
+        BREAKER.check()
         req = urllib.request.Request(self.base + path, data=json.dumps(body).encode(), method="POST", headers={
             "Content-Type": "application/json", "X-Goog-Api-Key": self.key, "X-Goog-FieldMask": field_mask})
         self.calls += 1
@@ -69,14 +113,16 @@ class GoogleRouter:
             with urllib.request.urlopen(req, timeout=self.timeout) as r:
                 return json.loads(r.read().decode())
         except urllib.error.HTTPError as e:
-            detail = e.read().decode(errors="replace")[:300]
-            try:
-                detail = json.loads(detail)["error"]["message"]
-            except Exception:
-                pass
-            raise RoutingUnavailable(f"Routes API HTTP {e.code}: {detail}")
+            raw = e.read().decode(errors="replace")[:2000]
+            reason, key_refused = explain_http(e.code, raw)
+            if key_refused:
+                BREAKER.trip(reason, raw)
+            else:
+                log.warning("Routes API HTTP %s: %s", e.code, raw[:300])
+            raise RoutingUnavailable(reason)
         except (urllib.error.URLError, TimeoutError, OSError) as e:
-            raise RoutingUnavailable(f"Routes API unreachable: {e}")
+            log.warning("Routes API unreachable: %s", e)
+            raise RoutingUnavailable("Google Maps could not be reached")
 
     def _cached(self, key):
         with self._lock:

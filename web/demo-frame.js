@@ -142,7 +142,7 @@
       new Date(n + "T12:00:00+05:30").toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" }) + "." : "";
     let who = LABEL[D.who];
     if (D.who === "operator" && D.shelterName) who += " of " + D.shelterName;
-    bar.innerHTML = "<span><strong>Demo</strong> · " + who + ". People and locations are simulated." + night + "</span>";
+    bar.innerHTML = "<span><strong>Demo:</strong> " + who + ". People and locations are simulated." + night + "</span>";
     if (D.who === "volunteer") {
       const btn = document.createElement("button");
       btn.type = "button"; btn.className = "demo-drive"; btn.textContent = "Simulate the drive";

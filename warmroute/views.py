@@ -216,6 +216,10 @@ def list_for(tx, settings, user, scope: str) -> list:
         rows = tx.all("""SELECT * FROM requests ORDER BY (phase IN ('COMPLETED','CANCELLED')), created_at DESC LIMIT 200""")
     else:
         return []
+    if scope in ("mine", "trips", "reports", "shelter"):
+        hidden = {x["request_id"] for x in tx.all("SELECT request_id FROM cleared_requests WHERE user_id = ?", (user["id"],))}
+        if hidden:
+            rows = [x for x in rows if x["id"] not in hidden]
     out = []
     for row in rows:
         v = request_view(tx, settings, user, row)

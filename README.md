@@ -68,6 +68,8 @@ Copy `.env.example` to `.env`. The important settings:
 
 **Google key setup:** in Google Cloud, enable the *Routes API*, create an API key, restrict it to the Routes API, and add an application restriction for your server's IP address. The key is read only by the server and never reaches browsers. The app uses `computeRouteMatrix` (ranking up to 10 candidate shelters per search) and `computeRoutes` (one route line per destination). Matrix results are cached for 5 minutes.
 
+**If Google refuses the key** (HTTP 403 `PERMISSION_DENIED`, "Permission denied on the service"), the key's project is not allowed to use the Routes API. In Google Cloud: open the project the key belongs to, enable **Routes API** under *APIs & Services → Library*, make sure billing is turned on for the project, and if the key has *API restrictions*, add Routes API to the list. Then restart WarmRoute. Until then the app shows a short, plain message instead of Google's error, stops calling Google for 10 minutes, falls back to free OpenStreetMap directions where it can, and writes the fix to the server log once. Removing `GOOGLE_MAPS_API_KEY` from `.env` also works: directions then come from OpenStreetMap only.
+
 ## Roles and first-time setup
 
 | Role | Who | Can |

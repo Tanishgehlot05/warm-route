@@ -186,6 +186,15 @@ CREATE TABLE IF NOT EXISTS notifications (
   created_at TEXT NOT NULL, read_at TEXT
 );
 CREATE INDEX IF NOT EXISTS notifications_by_user ON notifications(user_id, id);
+
+-- Finished rescues a person has cleared from their own lists. The rescue itself is kept for
+-- everyone else involved and for the DUSIB audit log.
+CREATE TABLE IF NOT EXISTS cleared_requests (
+  user_id TEXT NOT NULL REFERENCES users(id),
+  request_id TEXT NOT NULL,
+  cleared_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, request_id)
+);
 """
 
 

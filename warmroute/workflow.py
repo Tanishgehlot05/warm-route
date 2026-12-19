@@ -279,7 +279,7 @@ class Service:
             note = str(e)
             log.warning("routing unavailable: %s", note)
         return [{**c, "distanceM": int(c["straightM"]), "durationS": None, "routing": "straight-line"}
-                for c in best], f"Road routing unavailable ({note}); ordered by straight-line distance"
+                for c in best], "Distances are straight-line estimates because road routing is unavailable right now"
 
     def route_next(self, rid: str, actor=None, widen=False, only=None, _depth=0) -> None:
         """Ask the best remaining shelter, or escalate when none is left."""
@@ -343,7 +343,7 @@ class Service:
         r = self._save(tx, r, shelter_state=PENDING, current_shelter_id=c["shelterId"], current_attempt_id=cur.lastrowid,
                        offer_expires_at=expires, attempt_count=seq, routing_note=note, route=None)
         how = f"{_fmt_dist(c['distanceM'])}" + (f", {_fmt_dur(c['durationS'])} by road" if c["durationS"] else
-                                               " straight-line (road routing unavailable)")
+                                               " as the crow flies")
         avail = c["availability"]
         avail_txt = avail["reason"] or avail["status"]
         nth = "nearest" if seq == 1 else f"next nearest (ask {seq})"
@@ -389,7 +389,7 @@ class Service:
             route = {**got, "provider": self.router.name, "origin": {"lat": origin[0], "lng": origin[1], "at": at},
                      "originKind": kind, "shelterId": sh["id"], "computedAt": util.iso()}
         except RoutingUnavailable as e:
-            note = f"Road route unavailable: {e}. Use 'Navigate' to open Google Maps."
+            note = "No road route line right now; distances are straight-line estimates"
         with self.db.tx() as tx:
             r2 = self._load(tx, rid)
             if r2["current_shelter_id"] != sh["id"] or r2["phase"] not in ACTIVE_PHASES:
@@ -572,10 +572,16 @@ class Service:
             if d > radius_km * 1000:
                 continue
             prev = tx.one("SELECT outcome FROM transport_offers WHERE request_id = ? AND user_id = ?", (r["id"], u["id"]))
-            if prev is not None:
+            if prev is None:
+                tx.q("INSERT INTO transport_offers(request_id, user_id, distance_m, notified_at) VALUES (?,?,?,?)",
+                     (r["id"], u["id"], int(d), util.iso()))
+            elif prev["outcome"] in ("fulfilled", "withdrawn"):
+                # Their offer was closed because someone else took the ride or the helper changed their mind.
+                # The ride is open again, so they hear about it again. A driver who dropped out ('released') does not.
+                tx.q("UPDATE transport_offers SET outcome = 'open', distance_m = ?, notified_at = ? WHERE request_id = ? AND user_id = ?",
+                     (int(d), util.iso(), r["id"], u["id"]))
+            else:
                 continue
-            tx.q("INSERT INTO transport_offers(request_id, user_id, distance_m, notified_at) VALUES (?,?,?,?)",
-                 (r["id"], u["id"], int(d), util.iso()))
             notify(tx, [u["id"]], r["id"], "transport_offer", f"Driver needed {_fmt_dist(d)} from you",
                    f"A volunteer needs help taking {size} {'person' if size == 1 else 'people'} to a night shelter, "
                    f"{area}. Open WarmRoute to accept.")
@@ -639,7 +645,7 @@ class Service:
             self._need(r["transport_user_id"] == user["id"] and r["transport_state"] == ASSIGNED,
                        "You are not the driver for this request.", "forbidden", 403)
             self._need(r["phase"] == OPEN, "The trip has already started; call the volunteer instead.")
-            tx.q("UPDATE transport_offers SET outcome = 'withdrawn' WHERE request_id = ? AND user_id = ?", (rid, user["id"]))
+            tx.q("UPDATE transport_offers SET outcome = 'released' WHERE request_id = ? AND user_id = ?", (rid, user["id"]))
             r = self._save(tx, r, transport_state=REQUIRED, transport_user_id=None, transport_assigned_at=None, tracker=None)
             self._event(tx, rid, user, "transport_released", f"{user['name']} can no longer drive; asking helpers again")
             notify(tx, [r["created_by"]], rid, "transport_released", "Driver dropped out",

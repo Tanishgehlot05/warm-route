@@ -31,7 +31,7 @@ import urllib.parse
 import urllib.request
 
 from . import util
-from .routing import RoutingUnavailable, _dur, _wp
+from .routing import BREAKER, RoutingUnavailable, _dur, _wp, explain_http
 
 log = logging.getLogger("warmroute.directions")
 
@@ -117,6 +117,7 @@ class GoogleDirections:
             "distanceMeters", "duration", "polyline.encodedPolyline", "legs.steps.distanceMeters",
             "legs.steps.staticDuration", "legs.steps.polyline.encodedPolyline", "legs.steps.startLocation",
             "legs.steps.navigationInstruction", "legs.steps.travelMode", "legs.steps.transitDetails"))
+        BREAKER.check()
         req = urllib.request.Request(self.base + "/directions/v2:computeRoutes", data=json.dumps(body).encode(),
                                      method="POST", headers={"Content-Type": "application/json",
                                                              "X-Goog-Api-Key": self.key, "X-Goog-FieldMask": mask})
@@ -124,7 +125,11 @@ class GoogleDirections:
             with urllib.request.urlopen(req, timeout=self.timeout) as r:
                 res = json.loads(r.read().decode())
         except urllib.error.HTTPError as e:
-            raise RoutingUnavailable(f"Routes API HTTP {e.code}")
+            raw = e.read().decode(errors="replace")[:2000]
+            reason, key_refused = explain_http(e.code, raw)
+            if key_refused:
+                BREAKER.trip(reason, raw)
+            raise RoutingUnavailable(reason)
         except (urllib.error.URLError, TimeoutError, OSError) as e:
             raise RoutingUnavailable(f"Routes API unreachable: {e}")
         routes = res.get("routes") or []
