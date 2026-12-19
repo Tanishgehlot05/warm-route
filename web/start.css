@@ -1,0 +1,19 @@
+/* "/" in demo mode: a gateway between the service and the demo. One lamp, two doors. */
+body.gate { min-height: 100vh; min-height: 100dvh; margin: 0; display: grid; place-items: center; background: var(--night-deep);
+  background-image: radial-gradient(ellipse 60% 45% at 50% 18%, rgba(242, 163, 58, .16), transparent 70%); }
+.gate-main { width: 100%; max-width: 40rem; padding: 2.5rem 1.25rem calc(2.5rem + env(safe-area-inset-bottom)); text-align: center; }
+.gate-lamp { width: 64px; height: 64px; margin: 0 auto 1rem; }
+.gate-lamp svg { width: 100%; height: 100%; filter: drop-shadow(0 0 14px rgba(242, 163, 58, .55)); }
+.gate-name { font-size: clamp(2.8rem, 13vw, 4.6rem); font-stretch: 75%; font-weight: 650; line-height: .95; letter-spacing: -.02em; margin: 0 0 .6rem; color: #f3f5f8; }
+.gate-line { font-size: var(--step-1); line-height: 1.35; color: var(--mist); margin: 0 auto 2.2rem; max-width: 28ch; }
+.gate-actions { display: grid; gap: .8rem; }
+.gate-btn { display: flex; align-items: center; justify-content: center; min-height: 60px; padding: .8rem 1.4rem; border-radius: var(--r-md);
+  font-size: var(--step-1); font-weight: 650; font-stretch: 88%; text-decoration: none; color: var(--fog);
+  border: 2px solid var(--line); background: transparent; transition: background-color .15s ease, border-color .15s ease; }
+.gate-btn:hover { border-color: var(--fog); background: rgba(214, 222, 230, .06); }
+.gate-btn.primary { background: var(--sodium); border-color: var(--sodium); color: #2a1a00; }
+.gate-btn.primary:hover { background: #f7b65a; border-color: #f7b65a; }
+.gate-btn:focus-visible { outline: 3px solid var(--frost); outline-offset: 3px; }
+.gate-note { margin: 1.6rem auto 0; max-width: 46ch; font-size: var(--step--1); color: var(--mist); }
+@media (min-width: 640px) { .gate-actions { grid-template-columns: 1fr 1fr; } }
+@media (prefers-reduced-motion: reduce) { .gate-btn { transition: none; } }

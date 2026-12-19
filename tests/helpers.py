@@ -174,13 +174,16 @@ class World:
         c.ok("POST", f"/api/setup/{token}", {"password": "operator-pass-1"})
         return c
 
-    def volunteer(self, name="Volunteer", opt_in=False, base=None):
+    def helper(self, name="Helper", opt_in=False, base=None):
+        """A helper account (role 'volunteer'). opt_in: the helper offered rides."""
         c = Client(self.app)
-        c.ok("POST", "/api/auth/register", {"name": name, "phone": str(next(self._phones)), "password": "volunteer-1",
+        c.ok("POST", "/api/auth/register", {"name": name, "phone": str(next(self._phones)), "password": "helper-pass-1",
                                             "transportOptIn": opt_in})
         if base:
             c.ok("PATCH", "/api/me", {"baseLocation": base})
         return c
+
+    volunteer = helper  # older name
 
     def close(self):
         self.app.stop()

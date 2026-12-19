@@ -1,4 +1,7 @@
-"""Account administration: volunteers sign up; operators and admins are invited.
+"""Account administration: helpers sign up; operators and admins are invited.
+
+Roles: 'volunteer' = helper account (the stored value predates the name "helper"; a helper with
+transport_opt_in = 1 also gives rides); 'operator' = shelter operator; 'admin' = DUSIB administrator.
 
 An operator account is bound to exactly one shelter (enforced by a UNIQUE column)
 and keeps that shelter until an administrator reassigns it. Every change is
@@ -27,7 +30,8 @@ def user_view(u, include_phone=True) -> dict:
     return out
 
 
-def register_volunteer(tx, settings, body) -> dict:
+def register_helper(tx, settings, body) -> dict:
+    """A helper account (role 'volunteer'). transportOptIn: optional, off unless the helper offers rides."""
     name = (body.get("name") or "").strip()
     if not 2 <= len(name) <= 80:
         raise ApiError(400, "bad_name", "Enter your name (2 to 80 characters).")
@@ -41,8 +45,11 @@ def register_volunteer(tx, settings, body) -> dict:
             VALUES (?,?,?,?, 'volunteer', 'active', ?, ?, ?, ?)""",
          (uid, name, phone, auth.hash_password(body["password"], settings.pbkdf2_iterations),
           1 if body.get("transportOptIn") else 0, (body.get("vehicle") or "").strip()[:60] or None, now, now))
-    _audit(tx, {"id": uid, "role": "volunteer"}, "account_created", f"Volunteer account created: {name}")
+    _audit(tx, {"id": uid, "role": "volunteer"}, "account_created", f"Helper account created: {name}")
     return tx.one("SELECT * FROM users WHERE id = ?", (uid,))
+
+
+register_volunteer = register_helper  # older name
 
 
 def update_profile(tx, user, body) -> None:
@@ -56,7 +63,7 @@ def update_profile(tx, user, body) -> None:
         sets.append("vehicle = ?"); vals.append((body.get("vehicle") or "").strip()[:60] or None)
     if "transportOptIn" in body:
         if user["role"] != "volunteer" and body["transportOptIn"]:
-            raise ApiError(400, "not_volunteer", "Only volunteer accounts can offer transport.")
+            raise ApiError(400, "not_helper", "Only helper accounts can offer rides.")
         sets.append("transport_opt_in = ?"); vals.append(1 if body["transportOptIn"] else 0)
         if not body["transportOptIn"]:
             sets += ["live_lat = NULL", "live_lng = NULL", "live_accuracy = NULL", "live_at = NULL"]

@@ -88,7 +88,7 @@
     v.innerHTML = html;
     const auth = v.querySelector(".auth");
     if (auth) auth.insertAdjacentHTML("afterbegin",
-      '<a class="auth-home" href="/"><span aria-hidden="true">←</span> WarmRoute home</a>');
+      '<a class="auth-home" href="' + (S.cfg && S.cfg.demoMode ? "/home" : "/") + '"><span aria-hidden="true">←</span> WarmRoute home</a>');
     return v;
   }
 
@@ -193,7 +193,8 @@
     try {
       const out = await api("GET", "/api/notifications?after=" + (initial ? 0 : S.lastNote));
       const fresh = out.notifications.slice().reverse();
-      fresh.forEach((n) => onNotification(n, !initial));
+      const followed = initial && window.WRDemo && window.WRDemo.followed;   // see demo-frame.js
+      fresh.forEach((n) => onNotification(n, !initial || (followed && !n.readAt && Date.now() - Date.parse(n.createdAt) < 30000)));
     } catch (e) { /* offline banner already shown */ }
   }
 
@@ -206,7 +207,7 @@
     if (!live) return;
     const href = n.requestId ? "#/r/" + n.requestId : (n.kind === "operator_application" ? "#/admin/operators" : null);
     toast(n.title, n.body, { href });
-    if (["operator_request", "transport_offer", "escalated"].includes(n.kind)) chime();
+    if (S.interacted && window.WRSound) window.WRSound.notify(n.kind);   // one sound per burst, only for live ones
     if (document.hidden && window.Notification && Notification.permission === "granted") {
       try {
         const sys = new Notification(n.title, { body: n.body, tag: "wr-" + n.id });
@@ -227,23 +228,44 @@
       : '<li class="empty" style="padding:1rem">Nothing yet. Updates about your rescues appear here.</li>';
   }
 
-  let audioCtx = null;
-  function chime() {
-    if (!S.interacted) return;
-    try {
-      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
-      const t = audioCtx.currentTime;
-      [880, 660].forEach((f, i) => {
-        const o = audioCtx.createOscillator(), g = audioCtx.createGain();
-        o.frequency.value = f; o.type = "sine";
-        g.gain.setValueAtTime(0.0001, t + i * 0.22);
-        g.gain.exponentialRampToValueAtTime(0.25, t + i * 0.22 + 0.02);
-        g.gain.exponentialRampToValueAtTime(0.0001, t + i * 0.22 + 0.2);
-        o.connect(g).connect(audioCtx.destination);
-        o.start(t + i * 0.22); o.stop(t + i * 0.22 + 0.22);
-      });
-    } catch (e) { /* sound is optional */ }
+  // ------------------------------------------------------------------ sound
+  // Browsers keep audio off until the person uses the page. In the /demo page each phone is a frame,
+  // so the page sends a message from its own "Start" click; a tap inside the frame also works.
+  function soundHint(show) {
+    let el = $("#sound-hint");
+    if (!show) { if (el) el.hidden = true; return; }
+    if (!el) {
+      el = document.createElement("button");
+      el.type = "button"; el.id = "sound-hint"; el.className = "sound-hint";
+      el.textContent = "Tap to enable sound";
+      el.addEventListener("click", () => { S.interacted = true; window.WRSound.unlock().then((st) => soundHint(st !== "running")); });
+      document.body.append(el);
+    }
+    el.hidden = false;
   }
+  function initSound() {
+    const W = window.WRSound;
+    if (!W) return;
+    W.onBlocked = () => soundHint(true);
+    // Inside /demo: the page's "Start" click switched sound on for this tab (kept in sessionStorage,
+    // which the page and its frames share), so a frame that reloads keeps it.
+    if (window.parent !== window) {
+      let pref = null;
+      try { pref = sessionStorage.getItem("wr-demo-sound"); } catch (e) { /* storage off */ }
+      if (pref) { S.interacted = true; W.muted = pref === "off"; if (!W.muted) W.unlock(); }
+    }
+    const unlock = () => { S.interacted = true; W.unlock().then((st) => { if (st === "running") soundHint(false); }); };
+    ["pointerdown", "keydown"].forEach((t) => document.addEventListener(t, unlock, { capture: true }));
+    window.addEventListener("message", (e) => {
+      if (e.origin !== location.origin || e.source !== window.parent || window.parent === window) return;
+      const m = e.data || {};
+      if (m.type === "warmroute-sound") {
+        W.muted = !!m.muted;
+        if (m.unlock) unlock();
+      }
+    });
+  }
+  initSound();
 
   // ------------------------------------------------------------------ location sharing during a trip
   const Track = {
@@ -369,18 +391,17 @@
   }
 
   // ------------------------------------------------------------------ profiles
-  // Three public profiles share one volunteer account type: a Helper reports people;
-  // a Volunteer also drives them (transport switched on). DUSIB staff
-  // sign in as Administrator. Each profile gets its own colours and home page.
+  // Two public profiles: a Helper reports people and, if they switched rides on, also drives
+  // them (account role 'volunteer' = helper account); a Shelter operator answers for one shelter.
+  // DUSIB staff sign in as Administrator. Each profile gets its own colours and home page.
   const PROFILES = {
-    helper: { label: "Helper", line: "You report people who need shelter" },
-    driver: { label: "Volunteer", line: "You drive people to a confirmed bed" },
+    helper: { label: "Helper", line: "You report people who need shelter, and can offer rides" },
     operator: { label: "Shelter operator", line: "You answer bed requests for your shelter" },
     admin: { label: "Administrator", line: "DUSIB: operators, shelters and escalations" },
   };
   function profileOf(me) {
     if (!me) return null;
-    if (me.role === "volunteer") return me.transportOptIn ? "driver" : "helper";
+    if (me.role === "volunteer") return "helper";
     return me.role;
   }
 
@@ -397,12 +418,11 @@
     const chip = $("#role-chip");
     if (chip) { chip.textContent = PROFILES[prof].label; chip.title = PROFILES[prof].line; }
     let items = [];
-    if (prof === "helper") items = [["#/", "My reports"], ["#/new", "Report someone"], ["#/profile", "Profile"]];
-    if (prof === "driver") items = [["#/", "Drive"], ["#/new", "Report someone"], ["#/profile", "Profile"]];
+    if (prof === "helper") items = [["#/", "Home"], ["#/new", "Report someone"], ["#/profile", "Profile"]];
     if (prof === "operator") items = [["#/", "My shelter"], ["#/profile", "Profile"]];
     if (prof === "admin") {
       items = [["#/admin/requests", "Rescues"], ["#/admin/operators", "Operators"], ["#/admin/shelters", "Shelters"],
-        ["#/admin/source", "DUSIB data"], ["#/admin/users", "Helpers and drivers"], ["#/admin/audit", "Audit log"], ["#/profile", "Profile"]];
+        ["#/admin/source", "DUSIB data"], ["#/admin/users", "Helpers"], ["#/admin/audit", "Audit log"], ["#/profile", "Profile"]];
     }
     tabs.hidden = false;
     const cur = location.hash || "#/";
@@ -412,11 +432,13 @@
   // ------------------------------------------------------------------ router
   const ROUTES = [
     [/^#\/login$/, () => viewLogin("helper"), true],
-    [/^#\/login\/(helper|driver|operator|admin)$/, viewLogin, true],
-    [/^#\/login\/coordinator$/, () => viewLogin("driver"), true],
-    [/^#\/register\/(helper|driver)$/, viewRegister, true],
+    [/^#\/login\/(helper|operator|admin)$/, viewLogin, true],
+    // Older links from when volunteers had their own sign-in: they are helpers now.
+    [/^#\/login\/(?:driver|coordinator|volunteer)$/, () => { location.replace("#/login/helper"); }, true],
+    [/^#\/register\/helper$/, viewRegister, true],
+    [/^#\/register\/(?:driver|volunteer)$/, () => { location.replace("#/register/helper"); }, true],
     [/^#\/operator-access$/, viewOperatorApply, true],
-    [/^#\/register$/, () => viewRegister("helper"), true],
+    [/^#\/register$/, () => viewRegister(), true],
     [/^#\/setup\/([\w-]+)$/, viewSetup, true],
     [/^#\/new$/, viewNew, false],
     [/^#\/r\/([\w-]+)$/, viewRequest, false],
@@ -472,15 +494,12 @@
   // ------------------------------------------------------------------ auth views
   const LOGIN_ROLES = {
     helper: { tab: "Helper", title: "Helper sign in",
-      lead: "Report someone who needs shelter tonight and follow the rescue live.",
-      foot: 'New here? <a href="#/register/helper">Create a helper account</a>.' },
-    driver: { tab: "Volunteer", title: "Volunteer sign in",
-      lead: "Get alerts for people near you who need a ride, navigate to them and drive them to a confirmed bed.",
-      foot: 'New here? <a href="#/register/driver">Create a volunteer account</a>.' },
+      lead: "Report someone who needs shelter tonight and follow the rescue live. If you offered rides, you also get alerts when someone near you needs one.",
+      foot: 'New here? <a href="#/register/helper">Become a helper</a>.' },
     operator: { tab: "Shelter operator", title: "Shelter operator sign in",
-      lead: "Answer bed requests for your shelter, watch drivers arrive and confirm each handover.",
+      lead: "Answer bed requests for your shelter, watch each person arrive and confirm the handover.",
       foot: 'No operator account yet? <a href="#/operator-access">Request operator access for your shelter</a>. A DUSIB administrator checks every request before you can sign in. If an administrator sent you a set-up link, open that link instead.' },
-    admin: { tab: "DUSIB admin", title: "DUSIB administrator sign in",
+    admin: { tab: "DUSIB admin", hidden: true, title: "DUSIB administrator sign in",   // staff only: not in the public tabs
       lead: "For DUSIB staff who approve operators, manage shelters and act on escalated rescues.",
       foot: "Administrator accounts are created by another administrator. The first one is set up with the link printed when the server starts." },
   };
@@ -492,7 +511,7 @@
     const tabs = Object.keys(LOGIN_ROLES).filter((k) => !LOGIN_ROLES[k].hidden).map((k) =>
       '<a href="#/login/' + k + '"' + (k === role ? ' aria-current="page"' : "") + ">" + esc(LOGIN_ROLES[k].tab) + "</a>").join("");
     const fromReport = sessionStorage.getItem("wr-next") === "#/new";
-    const v = setView('<div class="auth"><nav class="role-switch" aria-label="Who is signing in">' + tabs + "</nav>" +
+    const v = setView('<div class="auth"><nav class="role-switch two" aria-label="Who is signing in">' + tabs + "</nav>" +
       (fromReport ? '<div class="notice">Sign in to report someone. No account yet? <a href="#/register/helper">Create a helper account</a>; it takes a minute.</div>' : "") +
       "<h1>" + esc(r.title) + '</h1><p class="lead">' + esc(r.lead) + '</p><form class="form" id="f">' +
       '<label class="field"><span>Mobile number</span><input type="tel" name="phone" autocomplete="tel" inputmode="tel" required></label>' +
@@ -504,17 +523,10 @@
       ev.preventDefault();
       const f = new FormData(ev.target);
       try {
-        let me = await api("POST", "/api/auth/login", { phone: f.get("phone"), password: f.get("password") });
-        const want = role === "helper" || role === "driver" ? "volunteer" : role;
-        if (me.role === "volunteer" && role === "driver" && !me.transportOptIn) {
-          // A helper signing in as a volunteer switches driving on.
-          me = await api("PATCH", "/api/me", { transportOptIn: true });
-          toast("Driving switched on", "You will hear about people within " + ((S.cfg && S.cfg.transportRadiusKm) || 3) + " km who need a ride. Switch it off in Profile.");
-        } else if (me.role === "volunteer" && role === "helper" && me.transportOptIn) {
-          // The tab you sign in with decides your pages: a volunteer signing in as a helper switches ride alerts off.
-          me = await api("PATCH", "/api/me", { transportOptIn: false });
-          toast("Signed in as a helper", "Ride alerts are off. Sign in as a volunteer to get them again.");
-        } else if (me.role !== want) {
+        // Signing in never changes the account: ride alerts stay as the helper set them in Profile.
+        const me = await api("POST", "/api/auth/login", { phone: f.get("phone"), password: f.get("password") });
+        const want = role === "helper" ? "volunteer" : role;   // role 'volunteer' = helper account
+        if (me.role !== want) {
           const name = PROFILES[profileOf(me)].label.toLowerCase();
           toast("Signed in as " + (/^[aeiou]/.test(name) ? "an " : "a ") + name, "This number belongs to that account, so you are seeing its pages.");
         }
@@ -567,31 +579,31 @@
     };
   }
 
-  function viewRegister(kind) {
+  function viewRegister() {
     if (S.me) { go("#/"); return; }
-    const driver = kind === "driver";
-    document.body.dataset.role = driver ? "driver" : "helper";
+    document.body.dataset.role = "helper";
     const km = esc((S.cfg && S.cfg.transportRadiusKm) || 3);
-    const v = setView('<div class="auth"><nav class="role-switch two" aria-label="Account type">' +
-      '<a href="#/register/helper"' + (driver ? "" : ' aria-current="page"') + ">Helper</a>" +
-      '<a href="#/register/driver"' + (driver ? ' aria-current="page"' : "") + ">Volunteer</a></nav>" +
-      "<h1>" + (driver ? "Become a volunteer" : "Become a helper") + "</h1>" +
-      '<p class="lead">' + (driver ? "Drive people from the pavement to a bed a shelter has confirmed. You get an alert, with directions, when someone within " + km + " km needs a ride."
-        : "Report someone who needs shelter. WarmRoute asks the nearest shelter, and either you take them or a volunteer does.") + "</p>" +
+    const v = setView('<div class="auth">' +
+      "<h1>Become a helper</h1>" +
+      '<p class="lead">Report someone who needs shelter. WarmRoute asks the nearest shelter, and either you take them or a helper who offered rides does.</p>' +
       '<form class="form" id="f">' +
       '<label class="field"><span>Your name</span><input type="text" name="name" autocomplete="name" required minlength="2" maxlength="80"></label>' +
       '<label class="field"><span>Mobile number</span><input type="tel" name="phone" autocomplete="tel" inputmode="tel" required placeholder="10-digit number"></label>' +
       '<label class="field"><span>Password</span><input type="password" name="password" autocomplete="new-password" required minlength="8"><small class="hint">At least 8 characters.</small></label>' +
-      (driver ? '<label class="field"><span>Vehicle (optional)</span><input type="text" name="vehicle" maxlength="60" placeholder="e.g. auto-rickshaw, car, e-rickshaw, DUSIB van"></label>' : "") +
+      '<label class="check"><input type="checkbox" name="rides" id="rides" aria-controls="vehicle-field"><span>I have a vehicle and can give rides to a shelter<br>' +
+      '<small class="hint">Optional. You get an alert, with directions, when someone within ' + km + ' km needs a ride. You can change this later in Profile.</small></span></label>' +
+      '<label class="field" id="vehicle-field" hidden><span>Vehicle (optional)</span><input type="text" name="vehicle" maxlength="60" placeholder="e.g. auto-rickshaw, car, e-rickshaw, DUSIB van"></label>' +
       '<div id="err"></div><button class="btn btn-primary btn-block">Create account</button></form>' +
-      '<p class="switch">Already have an account? <a href="#/login/' + (driver ? "driver" : "helper") + '">Sign in</a></p></div>');
+      '<p class="switch">Already have an account? <a href="#/login/helper">Sign in</a></p></div>');
+    $("#rides", v).onchange = (ev) => { $("#vehicle-field", v).hidden = !ev.target.checked; };
     $("#f", v).onsubmit = async (ev) => {
       ev.preventDefault();
       const f = new FormData(ev.target);
+      const rides = f.get("rides") === "on";
       try {
         const me = await api("POST", "/api/auth/register", {
           name: f.get("name"), phone: f.get("phone"), password: f.get("password"),
-          transportOptIn: driver, vehicle: driver ? f.get("vehicle") : "",
+          transportOptIn: rides, vehicle: rides ? f.get("vehicle") : "",
         });
         signedIn(me);
       } catch (e) { $("#err", v).innerHTML = '<div class="error">' + esc(e.message) + "</div>"; }
@@ -629,7 +641,7 @@
   function viewHome() {
     if (S.me.role === "admin") { go("#/admin/requests"); return null; }
     if (S.me.role === "operator") return viewOperatorHome();
-    return profileOf(S.me) === "driver" ? viewDriverHome() : viewHelperHome();
+    return viewHelperHome();
   }
 
   function alertsBanner(v, text) {
@@ -639,21 +651,29 @@
     }
   }
 
-  function viewDriverHome() {
+  // One home for every helper. Helpers who offered rides also see the rides needed near them.
+  function viewHelperHome() {
     const me = S.me;
+    const rides = !!me.transportOptIn;
     const km = esc(S.cfg.transportRadiusKm);
-    const v = setView('<section class="role-hero driver-hero"><div><p class="role-kicker">Volunteer</p><h1 class="page-title">Ready to drive</h1>' +
-      '<p class="lead">When someone within ' + km + ' km needs a ride to a shelter, it appears here and on your phone. Accept it, follow the directions to the pickup, and drive them to the bed the operator confirmed.</p></div>' +
-      '<div class="driver-status" id="dstatus"></div></section>' +
+    const v = setView('<section class="role-hero helper-hero"><div><p class="role-kicker">Helper</p><h1 class="page-title">Seen someone out in the cold?</h1>' +
+      '<p class="lead">Mark where they are. WarmRoute asks the nearest shelter, and you or a helper who offered rides takes them once a bed is confirmed.</p>' +
+      '<p class="hint">If someone is unconscious, injured or in danger, call <a href="tel:112">112</a> first.</p></div>' +
+      '<a class="btn btn-primary btn-big shift-action" href="#/new">Report someone who needs shelter</a></section>' +
       '<div id="alerts"></div>' +
-      '<h2 class="section-title">People who need a ride near you</h2><ul class="list" id="offers"><li class="empty">Loading…</li></ul>' +
-      '<h2 class="section-title">Your trips</h2><ul class="list" id="trips"><li class="empty">Loading…</li></ul>' +
-      '<h2 class="section-title">People you reported</h2><ul class="list" id="reports"></ul>' +
-      '<p><a class="btn" href="#/new">Report someone who needs shelter</a></p>');
+      (rides ? '<section class="rides" aria-labelledby="rides-title"><div class="rides-head"><div><h2 class="section-title" id="rides-title">Rides needed near you</h2>' +
+        '<p class="hint">You offered rides within ' + km + ' km. Keep this page open; alerts arrive with a sound.</p></div>' +
+        '<div class="driver-status" id="dstatus"></div></div>' +
+        '<ul class="list" id="offers"><li class="empty">Loading…</li></ul>' +
+        '<h3 class="section-title">Your trips</h3><ul class="list" id="trips"><li class="empty">Loading…</li></ul></section>' : "") +
+      '<h2 class="section-title">People you reported</h2><ul class="list" id="mine"><li class="empty">Loading…</li></ul>' +
+      (rides ? "" : '<section class="offer-rides" id="offer-rides"><h2 class="section-title">Offer rides</h2><p class="hint">Have a vehicle? Get an alert when someone within ' +
+        km + ' km of you needs a ride to a shelter. You can switch it off any time in Profile.</p><button class="btn" id="optin">Offer rides</button></section>'));
     const status = () => {
+      if (!rides) return;
       const live = Helper.enabled();
       const base = me.baseLocation;
-      $("#dstatus", v).innerHTML = '<dl class="figures"><div><dt>Driving</dt><dd>On</dd></div>' +
+      $("#dstatus", v).innerHTML = '<dl class="figures"><div><dt>Rides</dt><dd>On</dd></div>' +
         "<div><dt>Location used</dt><dd>" + (live ? "Live" : (base ? "Usual area" : "Not set")) + "</dd></div>" +
         "<div><dt>Vehicle</dt><dd>" + esc(me.vehicle || "–") + "</dd></div></dl>" +
         (!live && !base ? '<p class="warn-text">Set your usual area or turn on live location in <a href="#/profile">Profile</a>, or you will not hear about nearby rescues.</p>' :
@@ -661,60 +681,35 @@
       const box = $("#live", v);
       if (box) box.onchange = (ev) => { Helper.set(ev.target.checked); status(); };
     };
+    const list = (out, empty) => out.requests.length ? out.requests.map(itemHtml).join("") : '<li class="empty">' + empty + "</li>";
     const draw = async () => {
       try {
-        const [offers, trips, reports] = await Promise.all([
-          api("GET", "/api/requests?scope=offers"), api("GET", "/api/requests?scope=trips"), api("GET", "/api/requests?scope=reports")]);
-        $("#offers", v).innerHTML = offers.requests.length ? offers.requests.map(itemHtml).join("") :
-          '<li class="empty">No one near you needs a ride right now. Keep this page open; new requests arrive with a sound.</li>';
-        $("#trips", v).innerHTML = trips.requests.length ? trips.requests.map(itemHtml).join("") : '<li class="empty">No trips yet.</li>';
-        $("#reports", v).innerHTML = reports.requests.length ? reports.requests.map(itemHtml).join("") : '<li class="empty">None.</li>';
-        tickCountdowns();
-      } catch (e) { $("#offers", v).innerHTML = '<li class="error">' + esc(e.message) + "</li>"; }
-    };
-    status();
-    alertsBanner(v, "Turn on alerts so ride requests reach you while this tab is in the background.");
-    draw();
-    return { refresh: draw, onRequest: draw, onNotification: draw };
-  }
-
-  function viewHelperHome() {
-    const me = S.me;
-    const v = setView('<section class="role-hero helper-hero"><div><p class="role-kicker">Helper</p><h1 class="page-title">Seen someone out in the cold?</h1>' +
-      '<p class="lead">Mark where they are. WarmRoute asks the nearest shelter, and you or a volunteer takes them once a bed is confirmed.</p>' +
-      '<p class="hint">If someone is unconscious, injured or in danger, call <a href="tel:112">112</a> first.</p></div>' +
-      '<a class="btn btn-primary btn-big shift-action" href="#/new">Report someone who needs shelter</a></section>' +
-      '<div id="alerts"></div>' +
-      '<h2 class="section-title">People you reported</h2><ul class="list" id="mine"><li class="empty">Loading…</li></ul>' +
-      '<div id="offers-wrap"></div>' +
-      '<div id="helper"></div>');
-    const draw = async () => {
-      try {
-        const [mine, offers] = await Promise.all([
-          api("GET", "/api/requests?scope=mine"),
-          me.transportOptIn ? api("GET", "/api/requests?scope=offers") : Promise.resolve({ requests: [] }),
+        const [mine, offers, trips] = await Promise.all([
+          api("GET", "/api/requests?scope=" + (rides ? "reports" : "mine")),
+          rides ? api("GET", "/api/requests?scope=offers") : null,
+          rides ? api("GET", "/api/requests?scope=trips") : null,
         ]);
-        $("#mine", v).innerHTML = mine.requests.length ? mine.requests.map(itemHtml).join("") :
-          '<li class="empty">No rescues yet. When you see someone sleeping out in the cold, report them here.</li>';
-        $("#offers-wrap", v).innerHTML = me.transportOptIn ? '<h2 class="section-title">Drivers needed near you</h2><ul class="list">' +
-          (offers.requests.length ? offers.requests.map(itemHtml).join("") : '<li class="empty">No one nearby needs a driver right now.</li>') + "</ul>" : "";
+        if (!$("#mine", v)) return;   // the person moved to another page while this loaded
+        $("#mine", v).innerHTML = list(mine, "No rescues yet. When you see someone sleeping out in the cold, report them here.");
+        if (rides) {
+          $("#offers", v).innerHTML = list(offers, "No one near you needs a ride right now. Keep this page open; new requests arrive with a sound.");
+          $("#trips", v).innerHTML = list(trips, "No trips yet.");
+        }
         tickCountdowns();
-      } catch (e) { $("#mine", v).innerHTML = '<li class="error">' + esc(e.message) + "</li>"; }
+      } catch (e) { if ($("#mine", v)) $("#mine", v).innerHTML = '<li class="error">' + esc(e.message) + "</li>"; }
     };
-    const helper = $("#helper", v);
-    if (!me.transportOptIn) {
-      helper.innerHTML = '<h2 class="section-title">Can you also drive?</h2><p class="hint">Become a volunteer to hear about people within ' +
-        esc(S.cfg.transportRadiusKm) + ' km of you who need a ride to a shelter.</p><button class="btn" id="optin">Switch to volunteer</button>';
+    if (!rides) {
       $("#optin", v).onclick = (ev) => act(ev.target, async () => {
         S.me = await api("PATCH", "/api/me", { transportOptIn: true });
+        Helper.sync();
         drawChrome();
-        go("#/profile");
+        toast("Rides offered", "You will hear about people within " + S.cfg.transportRadiusKm + " km who need a ride. Set your usual area in Profile.");
+        render();   // the same page, now with "Rides needed near you"
       });
     }
-    if (window.Notification && Notification.permission === "default") {
-      $("#alerts", v).innerHTML = '<div class="notice">Get an alert when your rescue changes, even with this tab in the background. <button class="btn btn-ghost" id="allow">Turn on alerts</button></div>';
-      $("#allow", v).onclick = () => Notification.requestPermission().then(() => { $("#alerts", v).innerHTML = ""; });
-    }
+    status();
+    alertsBanner(v, rides ? "Turn on alerts so ride requests and updates on your rescues reach you while this tab is in the background."
+      : "Get an alert when your rescue changes, even with this tab in the background.");
     draw();
     return { refresh: draw, onRequest: draw, onNotification: draw };
   }
@@ -750,6 +745,7 @@
     const drawReqs = async () => {
       try {
         const out = await api("GET", "/api/requests?scope=shelter");
+        if (!$("#reqs", v)) return;   // the person moved to another page while this loaded
         const cur = out.requests.filter((r) => r.access === "full");
         const past = out.requests.filter((r) => r.access === "past");
         cur.sort((a, b) => (b.shelterState === "PENDING") - (a.shelterState === "PENDING"));
@@ -766,7 +762,7 @@
   // ------------------------------------------------------------------ new rescue
   function viewNew() {
     if (S.me.role !== "volunteer") {
-      setView('<h1 class="page-title">Report someone</h1><p class="lead">Reports are made from helper and volunteer accounts. Shelter operators and administrators act on them.</p>');
+      setView('<h1 class="page-title">Report someone</h1><p class="lead">Reports are made from helper accounts. Shelter operators and administrators act on them.</p>');
       return null;
     }
     const v = setView('<div class="request-intro"><h1 class="page-title">Request shelter</h1><p class="lead">Mark the pickup point and tell the shelter who needs space.</p></div>' +
@@ -792,7 +788,7 @@
       '<label class="field"><span>Notes for the shelter (optional)</span><textarea name="notes" maxlength="500" placeholder="Landmark, what they are wearing, any health concern"></textarea></label>' +
       '<fieldset><legend><span class="form-index" aria-hidden="true">3</span> Transport</legend><div class="radios">' +
       '<label class="radio"><input type="radio" name="transport" value="self" checked><span>I will take them<small>You drive or walk them to the shelter.</small></span></label>' +
-      '<label class="radio"><input type="radio" name="transport" value="help"><span>I can’t transport them<small>Volunteers with vehicles within ' + esc(S.cfg.transportRadiusKm) + ' km are asked. The first to accept drives.</small></span></label>' +
+      '<label class="radio"><input type="radio" name="transport" value="help"><span>I can’t transport them<small>Helpers who offered rides within ' + esc(S.cfg.transportRadiusKm) + ' km are asked. The first to accept drives.</small></span></label>' +
       '<label class="radio"><input type="radio" name="transport" value=""><span>Decide later<small>The shelter is asked now; choose transport once it answers.</small></span></label>' +
       "</div></fieldset>" +
       '<div id="err"></div><div class="sticky-submit"><button class="btn btn-primary btn-block big-cta" id="send">Send to the nearest shelter</button></div>' +
@@ -1059,7 +1055,7 @@
           return "Asked " + name + (d.attempt ? ", " + esc(M.fmtDist(d.attempt.distanceM)) + (d.attempt.durationS ? " / " + esc(M.fmtDur(d.attempt.durationS)) + " by road" : "") : "") +
             ". If the operator doesn’t answer in time, the next shelter is asked automatically.";
         case "TRANSPORT_REQUIRED":
-          return "Asking volunteers with vehicles within " + esc(r.transport.radiusKm) + " km." +
+          return "Asking helpers who offered rides within " + esc(r.transport.radiusKm) + " km." +
             (r.transport.offers ? " " + esc(r.transport.offers.open) + " notified so far." : "") + (d ? " " + name + (d.confirmed ? " has confirmed a bed." : " is being asked meanwhile.") : "");
         case "TRANSPORT_ASSIGNED": return "Bed confirmed at " + name + ". " + esc(r.transport.driver ? r.transport.driver.name : "The driver") + " is driving.";
         case "SHELTER_ACCEPTED": return "Bed confirmed at " + name + ". Start the trip when you set off; your location is shared with the shelter until you arrive.";
@@ -1098,15 +1094,15 @@
       if (a.decide) out.push('<div class="row2"><button class="btn btn-ok" data-act="accept">Accept: we have a bed</button><button class="btn btn-danger" data-act="reject">Decline</button></div>' +
         (r.offerExpiresAt ? '<p class="hint">Answer within <span class="countdown" data-until="' + esc(r.offerExpiresAt) + '"></span>, or the next shelter is asked.</p>' : ""));
       if (a.complete) out.push('<button class="btn btn-ok" data-act="complete">Confirm they are inside</button>');
-      if (a.transportSelf && a.transportHelp) out.push('<div class="row2"><button class="btn btn-primary" data-act="self">I will take them</button><button class="btn" data-act="help">Ask nearby drivers</button></div>');
+      if (a.transportSelf && a.transportHelp) out.push('<div class="row2"><button class="btn btn-primary" data-act="self">I will take them</button><button class="btn" data-act="help">Ask helpers nearby</button></div>');
       else if (a.transportSelf) out.push('<button class="btn" data-act="self">I will take them myself instead</button>');
-      else if (a.transportHelp) out.push('<button class="btn" data-act="help">I can’t take them: ask nearby drivers</button>');
+      else if (a.transportHelp) out.push('<button class="btn" data-act="help">I can’t take them: ask helpers nearby</button>');
       // Offer only circles wider than the one already searched, starting with the next one up.
       const nowKm = (r.transport && r.transport.radiusKm) || 0;
       const wider = [3, 5, 8, 12, 15].filter((k) => k > nowKm);
       const radii = wider.length ? wider : [15];
       if (a.rebroadcast) out.push('<div class="row2"><select id="radius" aria-label="Search radius">' + radii.map((k, i) => '<option value="' + k + '"' + (i === 0 ? " selected" : "") + ">Within " + k + " km</option>").join("") +
-        '</select><button class="btn" data-act="rebroadcast">Ask more drivers</button></div>');
+        '</select><button class="btn" data-act="rebroadcast">Ask more helpers</button></div>');
       if (a.start) out.push('<button class="btn btn-primary" data-act="start">Start the trip</button>' +
         (r.shelterState !== "ACCEPTED" ? '<p class="hint warn-text">The shelter hasn’t confirmed yet. Start only if waiting is unsafe; if it declines, you will be rerouted from where you are.</p>' : ""));
       if (a.arrive) out.push('<button class="btn btn-ok" data-act="arrive">We have arrived</button>');
@@ -1153,7 +1149,7 @@
           const out = await act(btn, () => post("/transport/rebroadcast", { radiusKm: +$("#radius", v).value }));
           const km = $("#radius", v) ? $("#radius", v).value : "";
           if (out) {
-            toast(out.notified ? out.notified + " more driver" + (out.notified > 1 ? "s" : "") + " asked within " + km + " km" : "No new drivers within " + km + " km",
+            toast(out.notified ? out.notified + " more helper" + (out.notified > 1 ? "s" : "") + " asked within " + km + " km" : "No new helpers within " + km + " km",
               out.notified ? "" : " Everyone in that area has already been asked. Try a wider circle, or take them yourself.", { key: "rebroadcast" });
             done(out.request);
           }
@@ -1245,7 +1241,7 @@
         $$("details > summary", el).forEach((x) => { if (open.has(x.textContent)) x.parentElement.open = true; });
       };
       put("#primary", acts ? '<div class="primary-actions">' + acts + "</div>" :
-        (r.access === "offer" ? '<p class="hint">' + (r.offer && r.offer.outcome === "fulfilled" ? "Another volunteer is driving. Thank you." : "This request no longer needs a driver.") + "</p>" : ""));
+        (r.access === "offer" ? '<p class="hint">' + (r.offer && r.offer.outcome === "fulfilled" ? "Another helper is driving. Thank you." : "This request no longer needs a driver.") + "</p>" : ""));
       put("#track", tracker(r));
       put("#side", side(r));
       put("#below", below(r));
@@ -1295,8 +1291,8 @@
           detail: asked ? (declined ? esc(declined) + " declined, now asking " + esc(dest) : esc(dest)) : "Finding the nearest shelter" },
         { name: "Bed confirmed", ok: confirmed, at: evAt("shelter_accepted"), detail: confirmed ? esc(dest) : "Waiting for the shelter’s answer" },
         { name: self ? "Helper is taking them" : "Driver assigned", ok: driverOk, at: evAt("transport_assigned", "transport_self"),
-          detail: driverOk ? (self ? "You or the helper" : esc(r.transport && r.transport.driver ? r.transport.driver.name + (r.transport.driver.vehicle ? " (" + r.transport.driver.vehicle + ")" : "") : "A volunteer"))
-            : (r.transportState === "REQUIRED" ? "Asking volunteers nearby" : "Choose who takes them") },
+          detail: driverOk ? (self ? "You or the helper" : esc(r.transport && r.transport.driver ? r.transport.driver.name + (r.transport.driver.vehicle ? " (" + r.transport.driver.vehicle + ")" : "") : "A helper"))
+            : (r.transportState === "REQUIRED" ? "Asking helpers who offered rides" : "Choose who takes them") },
         { name: "On the way", ok: inTransit, at: evAt("trip_started"),
           detail: inTransit ? "To " + esc(dest) + (confirmed ? "" : ", bed not confirmed yet") : "" },
         { name: "Arrived at the shelter", ok: arrived, at: evAt("arrived"), detail: "" },
@@ -1394,12 +1390,12 @@
     const v = setView('<p class="role-kicker">' + esc(PROFILES[profileOf(me)].label) + '</p><h1 class="page-title">Profile</h1>' +
       '<form class="form" id="pf"><label class="field"><span>Name</span><input type="text" name="name" value="' + esc(me.name) + '" required minlength="2"></label>' +
       '<p class="hint">Mobile: ' + esc(me.phone) + (me.role === "operator" && me.shelter ? "<br>Operator of " + esc(me.shelter.name) + " (NS " + esc(me.shelter.id) + "). Only a DUSIB administrator can change your shelter." : "") + "</p>" +
-      (isVol ? '<label class="check"><input type="checkbox" name="optin"' + (me.transportOptIn ? " checked" : "") + '><span>I am a volunteer: I can drive people to shelters<br><small class="hint">Get alerts for people within ' + esc(S.cfg.transportRadiusKm) + " km who need a ride. Switch off to be a helper who only reports.</small></span></label>" +
+      (isVol ? '<label class="check"><input type="checkbox" name="optin"' + (me.transportOptIn ? " checked" : "") + '><span>I can give rides to a shelter<br><small class="hint">Get an alert when someone within ' + esc(S.cfg.transportRadiusKm) + " km of you needs a ride. Switch off to only report people.</small></span></label>" +
         '<label class="field"><span>Vehicle</span><input type="text" name="vehicle" maxlength="60" value="' + esc(me.vehicle || "") + '"></label>' : "") +
       '<button class="btn btn-primary">Save</button></form>' +
       (isVol && me.transportOptIn ? '<h2 class="section-title">Where you usually are</h2><p class="hint">Used to tell you about nearby rescues when your live location isn’t on. Tap the map to set it.</p>' +
         '<div class="pickmap" id="basemap"></div><p id="baseline" class="hint"></p>' +
-        '<label class="check" style="margin-top:1rem"><input type="checkbox" id="live"' + (Helper.enabled() ? " checked" : "") + "><span>Use my live location while WarmRoute is open<br><small class=\"hint\">Updated every 3 minutes. Never shown to other helpers or drivers.</small></span></label>" : "") +
+        '<label class="check" style="margin-top:1rem"><input type="checkbox" id="live"' + (Helper.enabled() ? " checked" : "") + "><span>Use my live location while WarmRoute is open<br><small class=\"hint\">Updated every 3 minutes. Never shown to other helpers.</small></span></label>" : "") +
       '<h2 class="section-title">Password</h2><form class="form" id="pw"><label class="field"><span>Current password</span><input type="password" name="current" autocomplete="current-password" required></label>' +
       '<label class="field"><span>New password</span><input type="password" name="new" autocomplete="new-password" minlength="8" required></label><div id="pwerr"></div><button class="btn">Change password</button></form>' +
       '<h2 class="section-title">Clear history</h2><p class="hint">Tidy up what you see. Rescues still in progress are never cleared.</p>' +
@@ -1647,7 +1643,7 @@
       try {
         const out = await api("GET", "/api/admin/source");
         const s = out.source;
-        $("#src", v).innerHTML = (s.stale ? '<div class="error"><strong>Bed counts are not being used.</strong> ' + esc(s.staleReason) + ". Helpers, drivers and operators see “unverified” and shelters are asked by distance only.</div>"
+        $("#src", v).innerHTML = (s.stale ? '<div class="error"><strong>Bed counts are not being used.</strong> ' + esc(s.staleReason) + ". Helpers and operators see “unverified” and shelters are asked by distance only.</div>"
           : '<div class="okbox">The report is current. Free-bed estimates are shown and used to choose which shelter to ask first.</div>') +
           '<dl class="kv"><dt>Source</dt><dd><a href="' + esc(s.url) + '" rel="noopener" target="_blank">' + esc(s.source) + "</a></dd>" +
           "<dt>Last read</dt><dd>" + esc(s.lastSuccessAt ? M.fmtTime(s.lastSuccessAt) + " (" + M.ago(s.lastSuccessAt) + ")" : "never") + "</dd>" +
@@ -1671,13 +1667,13 @@
   }
 
   function adminUsers() {
-    const v = setView('<h1 class="page-title">Helpers and volunteers</h1><div class="tablewrap"><table class="data" id="tbl"></table></div>');
+    const v = setView('<h1 class="page-title">Helpers</h1><div class="tablewrap"><table class="data" id="tbl"></table></div>');
     const draw = async () => {
       const out = await api("GET", "/api/admin/users?role=volunteer");
-      $("#tbl", v).innerHTML = "<tr><th>Name</th><th>Mobile</th><th>Profile</th><th>Joined</th><th>Status</th><th></th></tr>" + (out.users.length ? out.users.map((u) =>
-        "<tr><td>" + esc(u.name) + "</td><td>" + esc(u.phone) + "</td><td>" + (u.transportOptIn ? "Volunteer" + (u.vehicle ? " (" + esc(u.vehicle) + ")" : "") : "Helper") + "</td><td>" + esc(M.fmtTime(u.createdAt)) + "</td><td>" +
+      $("#tbl", v).innerHTML = "<tr><th>Name</th><th>Mobile</th><th>Gives rides</th><th>Joined</th><th>Status</th><th></th></tr>" + (out.users.length ? out.users.map((u) =>
+        "<tr><td>" + esc(u.name) + "</td><td>" + esc(u.phone) + "</td><td>" + (u.transportOptIn ? "Yes" + (u.vehicle ? ", " + esc(u.vehicle) : "") : "No") + "</td><td>" + esc(M.fmtTime(u.createdAt)) + "</td><td>" +
         esc(u.status) + '</td><td><button class="btn btn-ghost" data-u="' + esc(u.id) + '" data-s="' + (u.status === "suspended" ? "active" : "suspended") + '">' +
-        (u.status === "suspended" ? "Reactivate" : "Suspend") + "</button></td></tr>").join("") : '<tr><td colspan="6" class="empty">No helpers or drivers yet.</td></tr>');
+        (u.status === "suspended" ? "Reactivate" : "Suspend") + "</button></td></tr>").join("") : '<tr><td colspan="6" class="empty">No helpers yet.</td></tr>');
       $$("[data-u]", v).forEach((b) => b.onclick = async () => { if (await act(b, () => api("POST", "/api/admin/users/" + b.dataset.u + "/status", { status: b.dataset.s }))) draw(); });
     };
     draw().catch((e) => { $("#tbl", v).innerHTML = '<tr><td class="error">' + esc(e.message) + "</td></tr>"; });
@@ -1706,7 +1702,6 @@
       catch (e) { fail(e); }
     };
     document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && !drawer.hidden) drawer.hidden = true; });
-    ["pointerdown", "keydown"].forEach((t) => document.addEventListener(t, () => { S.interacted = true; }, { once: true, capture: true }));
     window.addEventListener("hashchange", render);
     document.addEventListener("visibilitychange", () => { if (!document.hidden && S.me) { loadNotes(false); if (S.view && S.view.refresh) S.view.refresh(); } });
   }

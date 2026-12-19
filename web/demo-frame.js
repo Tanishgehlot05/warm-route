@@ -1,18 +1,21 @@
-/* Demo mode, inside one app frame (/app?demo=helper|volunteer|operator).
+/* Demo mode, inside one app frame (/app?demo=helper1|helper2|operator).
    Loaded before app.js and does nothing unless the page was opened with ?demo=.
    - Signs this frame in with its own session, kept in memory and sent as a header, so the
      three frames of /demo can be three different people in one browser.
-   - Replaces the phone's GPS with a simulated position: the helper stands at the pickup,
-     the volunteer waits near Tis Hazari and can "drive" to the pickup and on to the shelter.
+   - Replaces the phone's GPS with a simulated position: Helper 1 stands at the pickup;
+     Helper 2, who offered rides, waits near Tis Hazari and can "drive" to the pickup and on to the shelter.
    - The shelter-operator frame follows the request: when it moves to another shelter, the
      frame signs in again as that shelter's operator. */
 (function () {
   "use strict";
   const who = new URLSearchParams(location.search).get("demo");
-  if (!["helper", "volunteer", "operator"].includes(who)) return;
+  if (!["helper1", "helper2", "operator"].includes(who)) return;
 
-  const D = { who, token: null, state: null, shelterId: null };
+  const D = { who, token: null, state: null, shelterId: null, followed: false };
   window.WRDemo = D;
+  // This page was reloaded to follow the request to the next shelter: the request it was just sent
+  // counts as new, so it still gets its toast and sound.
+  try { D.followed = sessionStorage.getItem("wr-follow-" + who) === "1"; sessionStorage.removeItem("wr-follow-" + who); } catch (e) { /* storage off */ }
 
   // ---------------------------------------------------------------- session header on every API call
   const realFetch = window.fetch.bind(window);
@@ -132,7 +135,7 @@
   }
 
   // ---------------------------------------------------------------- ribbon in the frame
-  const LABEL = { helper: "Helper", volunteer: "Volunteer", operator: "Shelter operator" };
+  const LABEL = { helper1: "Helper 1 (Asha), reporting", helper2: "Helper 2 (Rahul), nearby with an e-rickshaw", operator: "Shelter operator" };
   function ribbon() {
     const bar = document.createElement("div");
     bar.className = "demo-ribbon";
@@ -143,7 +146,7 @@
     let who = LABEL[D.who];
     if (D.who === "operator" && D.shelterName) who += " of " + D.shelterName;
     bar.innerHTML = "<span><strong>Demo:</strong> " + who + ". People and locations are simulated." + night + "</span>";
-    if (D.who === "volunteer") {
+    if (D.who === "helper2") {   // only the helper who offered rides drives
       const btn = document.createElement("button");
       btn.type = "button"; btn.className = "demo-drive"; btn.textContent = "Simulate the drive";
       const note = document.createElement("span"); note.className = "demo-note";
@@ -159,8 +162,8 @@
     D.state = await getState();
     const out = await post("/api/demo/session", { who: D.who });
     D.token = out.token;
-    if (D.who === "helper") { pos.lat = D.state.pickup.lat; pos.lng = D.state.pickup.lng; }
-    else { pos.lat = D.state.volunteerBase.lat; pos.lng = D.state.volunteerBase.lng; }
+    if (D.who === "helper1") { pos.lat = D.state.pickup.lat; pos.lng = D.state.pickup.lng; }
+    else { pos.lat = D.state.helper2Base.lat; pos.lng = D.state.helper2Base.lng; }
     D.epoch = D.state.epoch;
     if (D.who === "operator") {
       const cur = D.state.currentShelter;
@@ -171,14 +174,19 @@
         if (me.ok) { const m = await me.json(); if (m.shelter) { D.shelterId = m.shelter.id; D.shelterName = m.shelter.name; } }
       }
     }
-    // Every frame: start again from the home page after "Reset demo" (from any tab). The operator
+    // After "Reset demo" (from any tab) every frame starts again from the home page. The operator
     // frame also follows the request: when it is passed to another shelter, it becomes that shelter's operator.
     setInterval(async () => {
       try {
         const st = await getState();
-        if (st.epoch !== D.epoch) { D.restart(); return; }
+        // Inside /demo the page itself brings back its intro and unloads the frames; a frame opened
+        // in its own tab starts again on its own.
+        if (st.epoch !== D.epoch) { if (window.parent === window) D.restart(); return; }
         const id = st.currentShelter && st.currentShelter.id;
-        if (D.who === "operator" && id && id !== D.shelterId) location.reload();
+        if (D.who === "operator" && id && id !== D.shelterId) {
+          try { sessionStorage.setItem("wr-follow-operator", "1"); } catch (e) { /* storage off */ }
+          location.reload();
+        }
       } catch (e) { /* try again next tick */ }
     }, 1500);
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", ribbon);

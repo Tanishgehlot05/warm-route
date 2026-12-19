@@ -25,6 +25,9 @@ CREATE TABLE IF NOT EXISTS users (
   name TEXT NOT NULL,
   phone TEXT UNIQUE,
   password_hash TEXT,
+  -- role 'volunteer' = helper account (anyone who reports people; transport_opt_in = 1 means they also
+  -- give rides); 'operator' = shelter operator; 'admin' = DUSIB administrator. The value 'volunteer' is
+  -- kept because renaming it would need a table rebuild.
   role TEXT NOT NULL CHECK (role IN ('volunteer','operator','admin')),
   status TEXT NOT NULL CHECK (status IN ('active','invited','suspended')),
   shelter_id TEXT UNIQUE REFERENCES shelters(id),

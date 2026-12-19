@@ -2,7 +2,7 @@
 
 Passwords: PBKDF2-HMAC-SHA256 with a random salt (Python standard library).
 Sessions and invites: random tokens; only their SHA-256 hash is stored.
-Roles: volunteer, operator (bound to exactly one shelter), admin.
+Roles: volunteer (= helper account), operator (bound to exactly one shelter), admin.
 """
 from __future__ import annotations
 

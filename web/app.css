@@ -294,7 +294,7 @@ body.service-app {
 .service-app .leaflet-control-attribution a {color:#e6eaff !important;}
 .service-app .leaflet-bar a:hover {color:var(--wr-ink);}
 
-/* Who is signing in: helper, volunteer or shelter operator */
+/* Who is signing in: helper or shelter operator */
 .role-switch {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;margin:0 0 1.4rem;border:1px solid var(--wr-rule);border-radius:var(--r-sm);overflow:hidden;}
 .role-switch a {min-height:44px;display:flex;align-items:center;justify-content:center;text-align:center;line-height:1.2;padding:.45rem .5rem;color:var(--wr-muted);text-decoration:none;font-weight:600;background:var(--wr-surface);}
 .role-switch a + a {border-left:1px solid var(--wr-rule);}
@@ -311,9 +311,8 @@ body.service-app {
 @media (max-width:480px) {.role-switch {grid-template-columns:repeat(2,minmax(0,1fr));} .role-switch a:nth-child(3) {border-left:0;} .role-switch a:nth-child(n+3) {border-top:1px solid var(--wr-rule);}}
 
 /* Each profile has its own colour, so a shared phone or a screen recording shows at a glance who is acting.
-   Helper: lamp amber. Volunteer: road green. Shelter operator: indigo. Administrator: plum. */
+   Helper: lamp amber (their rides panel: road green). Shelter operator: indigo. Administrator: plum. */
 body[data-role="helper"] {--wr-action:#9a4a0c;--wr-action-hover:#7d3b08;--wr-link:#8a420b;--wr-focus:#9a4a0c;--wr-hover:#fbe9d4;--role-band:#f6e3c9;--role-page:#faf4ea;}
-body[data-role="driver"] {--wr-action:#0e6b58;--wr-action-hover:#0a5546;--wr-link:#0c5f4f;--wr-focus:#0e6b58;--wr-hover:#dcefe8;--role-band:#d3eae1;--role-page:#f1f7f3;}
 body[data-role="operator"] {--wr-action:#35438a;--wr-action-hover:#293675;--wr-link:#343e89;--wr-focus:#3f4a9a;--wr-hover:#e6eaff;--role-band:#dfe3f7;--role-page:#f4f3fb;}
 body[data-role="admin"] {--wr-action:#6b2f5a;--wr-action-hover:#55244a;--wr-link:#6b2f5a;--wr-focus:#6b2f5a;--wr-hover:#f2e3ee;--role-band:#ecd9e6;--role-page:#f7f2f5;}
 body[data-role] {background:var(--role-page);}
@@ -344,10 +343,10 @@ body[data-role] .role-chip:not(:empty) {display:inline-block;}
 .demo-ribbon .demo-note { color: #5a4600; }
 
 /* ---------------------------------------------------------------------------
-   Three profiles, three looks. Each overrides the shared service palette, so every
-   screen (forms, lists, maps, sheets) follows its profile without extra rules.
-   Helper: warm paper and a lamp-brown bar, for someone on foot on the street.
-   Volunteer: a dark night-driving screen with bright green, easy on the eyes in a vehicle.
+   Each profile overrides the shared service palette, so every screen (forms, lists,
+   maps, sheets) follows its profile without extra rules.
+   Helper: warm paper and a lamp-brown bar, for someone on foot on the street. A helper
+   who offered rides gets a green "Rides needed near you" panel on the same home page.
    Shelter operator: a cool, white front-desk workspace with an indigo bar.
    --------------------------------------------------------------------------- */
 body[data-role="helper"] {
@@ -355,15 +354,6 @@ body[data-role="helper"] {
   --wr-action:#9a4a0c; --wr-action-hover:#7d3b08; --wr-link:#8a420b; --wr-focus:#9a4a0c; --wr-hover:#fbe5c8;
   --role-band:#f1d9b3; --role-page:var(--wr-page); --role-bar:#5a2a07; --role-bar-ink:#fff4e4; --role-bar-soft:#7a3d10;
   --haze:#f3e2c7;
-}
-body[data-role="driver"] {
-  color-scheme:dark;
-  --wr-page:#0c1816; --wr-surface:#12221f; --wr-ink:#e5f2ec; --wr-muted:#a3beb4; --wr-rule:#2a443d; --wr-control:#56786d;
-  --wr-action:#14845f; --wr-action-hover:#0f6c4e; --wr-link:#6fdcb5; --wr-focus:#6fdcb5; --wr-hover:#1b3832;
-  --wr-warn-bg:#3a2c10; --wr-warn-text:#f6d58f; --wr-warn-edge:#e0a43a;
-  --wr-error-bg:#3e1813; --wr-error-text:#ffb5a7; --wr-success-bg:#103a2d; --wr-success-text:#93e6c6;
-  --role-band:#163530; --role-page:var(--wr-page); --role-bar:#050d0b; --role-bar-ink:#e5f2ec; --role-bar-soft:#173a32;
-  --haze:#17302a;
 }
 body[data-role="operator"] {
   --wr-page:#e6e9f5; --wr-surface:#ffffff; --wr-ink:#19203f; --wr-muted:#4a5276; --wr-rule:#c3c9e2; --wr-control:#7d86ac;
@@ -400,12 +390,6 @@ body[data-role] .appbar .signout:hover {background:var(--role-bar-soft);}
 body[data-role="helper"] .role-hero {border-left:0;border-radius:18px;background:linear-gradient(135deg,#f1d9b3,#f7e6cb);padding:1.5rem 1.6rem;}
 body[data-role="helper"] .item {background:var(--wr-surface);border:1px solid var(--wr-rule);border-radius:14px;margin-bottom:.6rem;}
 
-/* Volunteer: dark, big type, high contrast for a glance from the driving seat. */
-body[data-role="driver"] .view {font-size:1.08rem;}
-body[data-role="driver"] .role-hero {border-left:0;border-radius:4px;background:var(--role-band);box-shadow:inset 0 3px 0 #2fd39a;}
-body[data-role="driver"] .item {background:var(--wr-surface);border:1px solid var(--wr-rule);border-left:4px solid #2fd39a;border-radius:4px;margin-bottom:.5rem;}
-body[data-role="driver"] .leaflet-container {background:#0a1513;}
-body[data-role="driver"] .drawer, body[data-role="driver"] .sheet {background:var(--wr-surface);color:var(--wr-ink);}
 
 /* Shelter operator: crisp white panels on a cool desk, compact rows. */
 body[data-role="operator"] .view {max-width:80rem;}
@@ -558,18 +542,27 @@ body[data-role="operator"] .panel {background:none;border:0;border-radius:0;padd
 .primary-actions .btn-ok {background:var(--wr-success-text);border-color:var(--wr-success-text);color:#fff;}
 .primary-actions .btn-ok:hover {filter:brightness(1.1);}
 .primary-actions .btn-danger {background:transparent;}
-/* Directions take the driver's own colours */
-body[data-role="driver"] .nav {background:#0f2a24;box-shadow:none;border:1px solid #1d4a3f;}
-body[data-role="driver"] .nav .nav-kicker,body[data-role="driver"] .nav-steps summary,body[data-role="driver"] .nav .hint,
-body[data-role="driver"].service-app .nav .nav-foot a,body[data-role="driver"] .nav-steps li small {color:#9fe0c8;}
-body[data-role="driver"] .nav-modes button {background:#12332c;border-color:#2b5a4e;color:#d7f2e8;}
-body[data-role="driver"] .nav-modes button[aria-pressed="true"] {background:#2fd39a;border-color:#2fd39a;color:#04261c;}
-body[data-role="driver"] .nav-next {background:#165c4b;}
-body[data-role="driver"] .nav-steps li {border-color:#1d4a3f;}
-body[data-role="driver"] .nav-steps li.next {background:#14403a;}
-body[data-role="driver"] .nav-sum {color:#d7f2e8;}
 .tracker-steps time {margin-left:0;}
 
 /* Clear history */
 .clear-row {display:flex;flex-wrap:wrap;gap:.6rem;margin-top:.6rem;}
 .drawer-head .btn {white-space:nowrap;min-height:38px;padding:.3em .75em;font-size:.92rem;}
+
+/* Shown only when a sound should play but the browser still blocks audio in this frame. */
+.sound-hint { position: fixed; left: .75rem; bottom: .75rem; z-index: 60; font: inherit; font-size: var(--step--1); font-weight: 600;
+  padding: .45rem .8rem; border-radius: 999px; border: 1px solid var(--wr-warn-edge); background: var(--wr-warn-bg); color: var(--wr-warn-text);
+  cursor: pointer; box-shadow: 0 2px 8px rgba(20, 24, 40, .18); }
+.sound-hint:focus-visible { outline: 3px solid var(--wr-focus); outline-offset: 2px; }
+.sound-hint[hidden] { display: none; }
+
+/* A helper who offered rides: the rides panel stands apart from the reporting part of the home page. */
+.rides {margin-top:1.75rem;padding:1rem 1.1rem 1.1rem;border-radius:14px;background:#e3f1ea;border:1px solid #a9d3c1;border-left:6px solid #0e6b58;}
+.rides .section-title {margin-top:0;color:#0b4e40;}
+.rides h3.section-title {font-size:var(--step-1);margin-top:1.25rem;}
+.rides-head {display:flex;flex-wrap:wrap;gap:.5rem 1.5rem;align-items:flex-start;justify-content:space-between;}
+.rides-head > div:first-child {flex:1 1 20rem;}
+.rides-head .hint {margin:.1rem 0 .5rem;}
+body[data-role] .rides .item {border-left:4px solid #0e6b58;}
+.rides .btn:not(.btn-primary) {border-color:#0e6b58;}
+.offer-rides {margin-top:1.75rem;padding:1rem 1.1rem;border-radius:14px;border:1px dashed var(--wr-rule);}
+.offer-rides .section-title {margin-top:0;}

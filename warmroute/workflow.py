@@ -519,20 +519,20 @@ class Service:
         with self.db.tx() as tx:
             r = self._load(tx, rid)
             self._need(user["id"] == r["created_by"] or user["role"] == "admin",
-                       "Only the volunteer who created the request can change this.", "forbidden", 403)
+                       "Only the helper who reported this can change it.", "forbidden", 403)
             self._need(r["phase"] == OPEN, "Transport cannot change once the trip has started or ended.")
             if mode == "self":
                 self._need(r["transport_state"] in (UNDECIDED, REQUIRED), "Transport is already arranged.")
                 was_required = r["transport_state"] == REQUIRED
                 r = self._save(tx, r, transport_state=SELF)
-                self._event(tx, rid, user, "transport_self", "The volunteer will take them to the shelter")
+                self._event(tx, rid, user, "transport_self", "The helper who reported this will take them to the shelter")
                 if was_required:
                     self._close_offers(tx, r, "withdrawn", "No longer needed",
-                                       "The volunteer is taking them; no driver is needed now.")
+                                       "The helper who reported this is taking them; no driver is needed now.")
             elif mode == "help":
                 self._need(r["transport_state"] in (UNDECIDED, SELF), "A driver is already being looked for or assigned.")
                 r = self._save(tx, r, transport_state=REQUIRED, transport_radius_km=self.s.transport_radius_km)
-                self._event(tx, rid, user, "transport_required", "The volunteer cannot transport them; asking nearby helpers")
+                self._event(tx, rid, user, "transport_required", "The helper cannot transport them; asking nearby helpers who offered rides")
                 notify_helpers = True
             else:
                 raise ApiError(400, "bad_transport", "mode must be self or help.")
@@ -563,6 +563,7 @@ class Service:
         sent = 0
         area = self._approx_area(tx, r)
         size = Party(**r["party"]).size
+        # role 'volunteer' = helper account; only helpers who offered rides, never the reporter.
         for u in tx.all("""SELECT * FROM users WHERE role = 'volunteer' AND status = 'active' AND transport_opt_in = 1
                            AND id != ?""", (r["created_by"],)):
             loc = self._helper_location(u)
@@ -583,7 +584,7 @@ class Service:
             else:
                 continue
             notify(tx, [u["id"]], r["id"], "transport_offer", f"Driver needed {_fmt_dist(d)} from you",
-                   f"A volunteer needs help taking {size} {'person' if size == 1 else 'people'} to a night shelter, "
+                   f"A helper needs help taking {size} {'person' if size == 1 else 'people'} to a night shelter, "
                    f"{area}. Open WarmRoute to accept.")
             sent += 1
         total = tx.one("SELECT COUNT(*) AS n FROM transport_offers WHERE request_id = ? AND outcome = 'open'", (r["id"],))["n"]
@@ -620,20 +621,20 @@ class Service:
     def claim(self, user, rid: str) -> None:
         with self.db.tx() as tx:
             r = self._load(tx, rid)
-            self._need(user["role"] == "volunteer", "Only volunteers can drive.", "forbidden", 403)
+            self._need(user["role"] == "volunteer", "Only helpers can drive.", "forbidden", 403)
             self._need(user["id"] != r["created_by"], "Use 'I will take them' on your own request.", "own_request", 400)
             offer = tx.one("SELECT * FROM transport_offers WHERE request_id = ? AND user_id = ?", (rid, user["id"]))
             self._need(offer is not None, "This transport request was not offered to you.", "not_offered", 403)
             if r["transport_state"] == ASSIGNED:
                 raise ApiError(409, "already_assigned",
-                               "Another volunteer accepted first. Thank you; no action is needed.")
+                               "Another helper accepted first. Thank you; no action is needed.")
             self._need(r["transport_state"] == REQUIRED and r["phase"] == OPEN and offer["outcome"] == "open",
                        "This transport request is no longer open.", "not_open")
             r = self._save(tx, r, transport_state=ASSIGNED, transport_user_id=user["id"],
                            transport_assigned_at=util.iso())
             tx.q("UPDATE transport_offers SET outcome = 'accepted' WHERE request_id = ? AND user_id = ?", (rid, user["id"]))
             self._close_offers(tx, r, "fulfilled", "Transport arranged",
-                               "Another volunteer is driving. Thank you; no action is needed.", except_user=user["id"])
+                               "Another helper is driving. Thank you; no action is needed.", except_user=user["id"])
             vehicle = f" ({user['vehicle']})" if user["vehicle"] else ""
             self._event(tx, rid, user, "transport_assigned", f"{user['name']}{vehicle} accepted and will drive")
             notify(tx, [r["created_by"], operator_of(tx, r["current_shelter_id"])], rid, "transport_assigned",
@@ -644,7 +645,7 @@ class Service:
             r = self._load(tx, rid)
             self._need(r["transport_user_id"] == user["id"] and r["transport_state"] == ASSIGNED,
                        "You are not the driver for this request.", "forbidden", 403)
-            self._need(r["phase"] == OPEN, "The trip has already started; call the volunteer instead.")
+            self._need(r["phase"] == OPEN, "The trip has already started; call the helper who reported it instead.")
             tx.q("UPDATE transport_offers SET outcome = 'released' WHERE request_id = ? AND user_id = ?", (rid, user["id"]))
             r = self._save(tx, r, transport_state=REQUIRED, transport_user_id=None, transport_assigned_at=None, tracker=None)
             self._event(tx, rid, user, "transport_released", f"{user['name']} can no longer drive; asking helpers again")
@@ -716,7 +717,7 @@ class Service:
         with self.db.tx() as tx:
             r = self._load(tx, rid)
             self._need(user["id"] == r["created_by"] or user["role"] == "admin",
-                       "Only the volunteer who created it or an administrator can cancel.", "forbidden", 403)
+                       "Only the helper who reported it or an administrator can cancel.", "forbidden", 403)
             self._need(r["phase"] in ACTIVE_PHASES, "This request is already finished.")
             self._need(reason in CANCEL_REASONS, "Choose a reason.", "reason_required", 400)
             att = self._attempt(tx, r)

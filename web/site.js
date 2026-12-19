@@ -34,10 +34,11 @@
   async function init() {
     let cfg = null;
     try { cfg = await getJSON("/api/config"); } catch (e) { /* map still works with defaults */ }
-    if (cfg && cfg.demo) {
-      const link = document.querySelector(".demo-link");
-      if (link) link.hidden = false;
-    }
+    // "Try the demo" points at DEMO_URL when it is set, else at /demo on a server in demo mode.
+    const link = document.querySelector(".demo-link");
+    if (link && cfg && cfg.demoUrl) { link.href = cfg.demoUrl; link.hidden = false; }
+    // In demo mode "/" is the gateway page, so the logo leads back to this landing page instead.
+    if (cfg && cfg.demoMode) document.querySelectorAll("a.brand").forEach((a) => { a.href = "/home"; });
     const map = M.makeMap(document.getElementById("hero-map"), cfg, { zoom: 11, scrollWheelZoom: false });
     try {
       const [sum, data] = await Promise.all([getJSON("/api/public/summary"), getJSON("/api/shelters")]);

@@ -73,7 +73,7 @@ class AccountsAndPermissions(unittest.TestCase):
         self.assertIsNone(self.w.app.bootstrap_token())  # an admin exists now
 
     def test_roles_are_enforced(self):
-        vol = self.w.volunteer()
+        vol = self.w.helper()
         anon = Client(self.w.app)
         self.assertEqual(anon.call("GET", "/api/me")[0], 401)
         self.assertEqual(vol.call("GET", "/api/admin/users")[0], 403)
@@ -88,7 +88,7 @@ class AccountsAndPermissions(unittest.TestCase):
         self.assertEqual((st, err["error"]), (409, "shelter_has_operator"))
         me = self.w.ops["014"].ok("GET", "/api/me")
         self.assertEqual(me["shelterId"], "014")
-        vol = self.w.volunteer()
+        vol = self.w.helper()
         rid = vol.ok("POST", "/api/requests", {"pickup": PICKUP, "party": {"men": 1}})["id"]
         st, err = self.w.ops["014"].call("POST", f"/api/requests/{rid}/decision", {"decision": "accept"})
         self.assertEqual((st, err["error"]), (409, "not_pending"))  # it is waiting for 032, not 014
@@ -104,7 +104,7 @@ class AccountsAndPermissions(unittest.TestCase):
         self.assertIn("operator_created", audit)
 
     def test_suspended_user_is_signed_out(self):
-        vol = self.w.volunteer()
+        vol = self.w.helper()
         uid = vol.ok("GET", "/api/me")["id"]
         self.w.admin.ok("POST", f"/api/admin/users/{uid}/status", {"status": "suspended"})
         self.assertEqual(vol.call("GET", "/api/me")[0], 401)
