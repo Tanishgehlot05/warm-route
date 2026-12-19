@@ -88,7 +88,7 @@
     v.innerHTML = html;
     const auth = v.querySelector(".auth");
     if (auth) auth.insertAdjacentHTML("afterbegin",
-      '<a class="auth-home" href="/"><span aria-hidden="true">←</span> WarmRoute home</a>');
+      '<a class="auth-home" href="' + (S.cfg && S.cfg.demoMode ? "/home" : "/") + '"><span aria-hidden="true">←</span> WarmRoute home</a>');
     return v;
   }
 
@@ -193,7 +193,8 @@
     try {
       const out = await api("GET", "/api/notifications?after=" + (initial ? 0 : S.lastNote));
       const fresh = out.notifications.slice().reverse();
-      fresh.forEach((n) => onNotification(n, !initial));
+      const followed = initial && window.WRDemo && window.WRDemo.followed;   // see demo-frame.js
+      fresh.forEach((n) => onNotification(n, !initial || (followed && !n.readAt && Date.now() - Date.parse(n.createdAt) < 30000)));
     } catch (e) { /* offline banner already shown */ }
   }
 
@@ -206,7 +207,7 @@
     if (!live) return;
     const href = n.requestId ? "#/r/" + n.requestId : (n.kind === "operator_application" ? "#/admin/operators" : null);
     toast(n.title, n.body, { href });
-    if (["operator_request", "transport_offer", "escalated"].includes(n.kind)) chime();
+    if (S.interacted && window.WRSound) window.WRSound.notify(n.kind);   // one sound per burst, only for live ones
     if (document.hidden && window.Notification && Notification.permission === "granted") {
       try {
         const sys = new Notification(n.title, { body: n.body, tag: "wr-" + n.id });
@@ -227,23 +228,44 @@
       : '<li class="empty" style="padding:1rem">Nothing yet. Updates about your rescues appear here.</li>';
   }
 
-  let audioCtx = null;
-  function chime() {
-    if (!S.interacted) return;
-    try {
-      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
-      const t = audioCtx.currentTime;
-      [880, 660].forEach((f, i) => {
-        const o = audioCtx.createOscillator(), g = audioCtx.createGain();
-        o.frequency.value = f; o.type = "sine";
-        g.gain.setValueAtTime(0.0001, t + i * 0.22);
-        g.gain.exponentialRampToValueAtTime(0.25, t + i * 0.22 + 0.02);
-        g.gain.exponentialRampToValueAtTime(0.0001, t + i * 0.22 + 0.2);
-        o.connect(g).connect(audioCtx.destination);
-        o.start(t + i * 0.22); o.stop(t + i * 0.22 + 0.22);
-      });
-    } catch (e) { /* sound is optional */ }
+  // ------------------------------------------------------------------ sound
+  // Browsers keep audio off until the person uses the page. In the /demo page each phone is a frame,
+  // so the page sends a message from its own "Start" click; a tap inside the frame also works.
+  function soundHint(show) {
+    let el = $("#sound-hint");
+    if (!show) { if (el) el.hidden = true; return; }
+    if (!el) {
+      el = document.createElement("button");
+      el.type = "button"; el.id = "sound-hint"; el.className = "sound-hint";
+      el.textContent = "Tap to enable sound";
+      el.addEventListener("click", () => { S.interacted = true; window.WRSound.unlock().then((st) => soundHint(st !== "running")); });
+      document.body.append(el);
+    }
+    el.hidden = false;
   }
+  function initSound() {
+    const W = window.WRSound;
+    if (!W) return;
+    W.onBlocked = () => soundHint(true);
+    // Inside /demo: the page's "Start" click switched sound on for this tab (kept in sessionStorage,
+    // which the page and its frames share), so a frame that reloads keeps it.
+    if (window.parent !== window) {
+      let pref = null;
+      try { pref = sessionStorage.getItem("wr-demo-sound"); } catch (e) { /* storage off */ }
+      if (pref) { S.interacted = true; W.muted = pref === "off"; if (!W.muted) W.unlock(); }
+    }
+    const unlock = () => { S.interacted = true; W.unlock().then((st) => { if (st === "running") soundHint(false); }); };
+    ["pointerdown", "keydown"].forEach((t) => document.addEventListener(t, unlock, { capture: true }));
+    window.addEventListener("message", (e) => {
+      if (e.origin !== location.origin || e.source !== window.parent || window.parent === window) return;
+      const m = e.data || {};
+      if (m.type === "warmroute-sound") {
+        W.muted = !!m.muted;
+        if (m.unlock) unlock();
+      }
+    });
+  }
+  initSound();
 
   // ------------------------------------------------------------------ location sharing during a trip
   const Track = {
@@ -665,12 +687,13 @@
       try {
         const [offers, trips, reports] = await Promise.all([
           api("GET", "/api/requests?scope=offers"), api("GET", "/api/requests?scope=trips"), api("GET", "/api/requests?scope=reports")]);
+        if (!$("#offers", v)) return;   // the person moved to another page while this loaded
         $("#offers", v).innerHTML = offers.requests.length ? offers.requests.map(itemHtml).join("") :
           '<li class="empty">No one near you needs a ride right now. Keep this page open; new requests arrive with a sound.</li>';
         $("#trips", v).innerHTML = trips.requests.length ? trips.requests.map(itemHtml).join("") : '<li class="empty">No trips yet.</li>';
         $("#reports", v).innerHTML = reports.requests.length ? reports.requests.map(itemHtml).join("") : '<li class="empty">None.</li>';
         tickCountdowns();
-      } catch (e) { $("#offers", v).innerHTML = '<li class="error">' + esc(e.message) + "</li>"; }
+      } catch (e) { if ($("#offers", v)) $("#offers", v).innerHTML = '<li class="error">' + esc(e.message) + "</li>"; }
     };
     status();
     alertsBanner(v, "Turn on alerts so ride requests reach you while this tab is in the background.");
@@ -694,6 +717,7 @@
           api("GET", "/api/requests?scope=mine"),
           me.transportOptIn ? api("GET", "/api/requests?scope=offers") : Promise.resolve({ requests: [] }),
         ]);
+        if (!$("#mine", v)) return;   // the person moved to another page while this loaded
         $("#mine", v).innerHTML = mine.requests.length ? mine.requests.map(itemHtml).join("") :
           '<li class="empty">No rescues yet. When you see someone sleeping out in the cold, report them here.</li>';
         $("#offers-wrap", v).innerHTML = me.transportOptIn ? '<h2 class="section-title">Drivers needed near you</h2><ul class="list">' +
@@ -750,6 +774,7 @@
     const drawReqs = async () => {
       try {
         const out = await api("GET", "/api/requests?scope=shelter");
+        if (!$("#reqs", v)) return;   // the person moved to another page while this loaded
         const cur = out.requests.filter((r) => r.access === "full");
         const past = out.requests.filter((r) => r.access === "past");
         cur.sort((a, b) => (b.shelterState === "PENDING") - (a.shelterState === "PENDING"));
@@ -1706,7 +1731,6 @@
       catch (e) { fail(e); }
     };
     document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && !drawer.hidden) drawer.hidden = true; });
-    ["pointerdown", "keydown"].forEach((t) => document.addEventListener(t, () => { S.interacted = true; }, { once: true, capture: true }));
     window.addEventListener("hashchange", render);
     document.addEventListener("visibilitychange", () => { if (!document.hidden && S.me) { loadNotes(false); if (S.view && S.view.refresh) S.view.refresh(); } });
   }

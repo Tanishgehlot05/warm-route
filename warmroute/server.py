@@ -196,9 +196,15 @@ def make_handler(app):
                 hub.unsubscribe(uid, q)
 
         def _static(self, path):
-            if path.rstrip("/") in ("/demo", "/demo.html") and not app.s.demo_mode:
+            if path.rstrip("/") in ("/demo", "/demo.html", "/start.html") and not app.s.demo_mode:
                 return self._send(404, b"Demo mode is off. Start the server with DEMO_MODE=true.", "text/plain; charset=utf-8")
-            name = PAGES.get(path.rstrip("/") or "/", path.lstrip("/"))
+            key = path.rstrip("/") or "/"
+            if key == "/home":
+                name = "index.html"                      # the landing page, also behind the demo gateway
+            elif key == "/" and app.s.demo_mode:
+                name = "start.html"                      # demo mode: a gateway with "Enter" and "Try the demo"
+            else:
+                name = PAGES.get(key, path.lstrip("/"))
             full = os.path.realpath(os.path.join(WEB, name))
             if not full.startswith(os.path.realpath(WEB) + os.sep) or not os.path.isfile(full):
                 return self._send(404, b"Not found", "text/plain; charset=utf-8")

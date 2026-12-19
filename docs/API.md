@@ -8,7 +8,7 @@ Errors look like `{"error": "code", "message": "Human readable"}` with an HTTP s
 
 | Method | Path | Notes |
 |---|---|---|
-| GET | `/api/config` | routing provider and availability, transport radius, photo limit, map tiles |
+| GET | `/api/config` | routing provider and availability, transport radius, photo limit, map tiles, `demoMode`, and `demoUrl` (where "Try the demo" links point: `DEMO_URL`, else `/demo` in demo mode, else null) |
 | GET | `/api/health` | liveness |
 | GET | `/api/public/summary` | data freshness and counts (no personal data) |
 | GET | `/api/shelters` | all active shelters with availability and whether they have an operator |
@@ -87,6 +87,22 @@ These return 404 unless demo mode is on.
 |---|---|---|---|
 | POST | `/api/demo/session` | `{"who": "helper" \| "volunteer" \| "operator" \| "operator:<NS code>"}` | `{"token", "userId"}`. A frame sends the token as `X-WarmRoute-Session` (or `?session=` on `/api/stream`). Plain `operator` means the shelter being asked now. |
 | POST | `/api/demo/reset` | `{}` | deletes every rescue, notification and photo; keeps the accounts and shelter data |
-| GET | `/api/demo/state` | | the pickup, the volunteer's start, the shelter being asked, the replayed night and the demo passwords |
+| GET | `/api/demo/state` | | small, polled by the demo page and frames: `epoch` (goes up on every reset), the pickup, the volunteer's start, the shelter being asked, the replayed night and the number of demo operators. No phones or passwords. |
+| GET | `/api/demo/cast` | | who is in the story, for the intro (below) |
 
-`GET /api/config` also carries `demo` (the same state) when demo mode is on, and `source.replay` is true in shelter data.
+`GET /api/demo/cast`:
+
+```json
+{"replayNight": "2026-12-17", "transportRadiusKm": 3.0,
+ "helper": {"name": "Asha", "place": "Kashmere Gate ISBT, outside gate 2", "lat": 28.6676, "lng": 77.2283},
+ "volunteer": {"name": "Rahul", "vehicle": "E-rickshaw", "place": "near Tis Hazari", "lat": 28.6585, "lng": 77.224,
+               "distanceFromPickupM": 1095},
+ "operators": [{"name": "Meena Sharma", "shelterId": "023", "shelterName": "759/1 Chabi Ganj Community center",
+                "distanceM": 305, "reportedFree": 269, "freeStatus": "known"}]}
+```
+
+`operators` lists every demo operator, nearest to the pickup first (`distanceM` is a straight line). `reportedFree` is the shelter's capacity minus DUSIB's count for the replayed night; it is `null`, never 0, when `freeStatus` is `not_reported` (no count for that shelter) or `unverified` (the report is stale). It can be negative when a shelter was over capacity. Names and places only: no phone numbers or passwords.
+
+`GET /api/config` also carries `demo` (the same as `/api/demo/state`) when demo mode is on, and `source.replay` is true in shelter data.
+
+Pages in demo mode: `/` is a gateway (`start.html`) with "Enter WarmRoute" (`/home`, the landing page) and "Try demo without login" (`/demo`). `/demo` shows an intro built from `/api/demo/cast`; its three app frames get a `src` only on "Start the demo", and "Reset demo" (`POST /api/demo/reset`) unloads them and shows the intro again. With demo mode off, `/` is the landing page and `/demo`, `/start.html` and `/api/demo/*` return 404. `/home` serves the landing page in both modes.

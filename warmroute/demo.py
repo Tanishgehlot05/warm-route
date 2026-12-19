@@ -73,16 +73,43 @@ def setup(app) -> dict:
             op_hash = op_hash or auth.hash_password(OPERATOR_PASSWORD, s.pbkdf2_iterations)
             tx.q("""INSERT INTO users(id, name, phone, password_hash, role, status, shelter_id, assigned_at, created_at, updated_at)
                     VALUES (?,?,?,?, 'operator', 'active', ?,?,?,?)""",
-                 (util.new_id("u"), OPERATOR_NAMES[i % len(OPERATOR_NAMES)], phone, op_hash, sh["id"], now, now, now))
+                 (util.new_id("u"), "Demo operator", phone, op_hash, sh["id"], now, now, now))
             made += 1
-        # Older demo databases named operators after their shelter code, which the header already shows.
-        for i, row in enumerate(tx.all("SELECT id FROM users WHERE role = 'operator' AND name LIKE 'Operator, NS %' ORDER BY phone")):
-            tx.q("UPDATE users SET name = ?, updated_at = ? WHERE id = ?", (OPERATOR_NAMES[i % len(OPERATOR_NAMES)], now, row["id"]))
+        # Name every demo operator, nearest shelter first. Older databases used "Operator, NS ..." or
+        # first names that repeated every 12 operators; this renames them in place and is a no-op once done.
+        for i, row in enumerate(_demo_operators(tx)):
+            name = operator_name(i)
+            if row["name"] != name:
+                tx.q("UPDATE users SET name = ?, updated_at = ? WHERE id = ?", (name, now, row["id"]))
     return {"created": made}
 
 
-# Made-up first names for the demo's shelter operators.
-OPERATOR_NAMES = ("Meena", "Imran", "Kavita", "Suresh", "Farida", "Ravi", "Anjali", "Harpreet", "Joseph", "Lata", "Naveen", "Shabnam")
+# Made-up names for the demo's shelter operators. First name i % 12 with a surname that shifts each
+# round, so the first 12 * 16 names are all different; past that a number keeps them unique.
+OPERATOR_FIRST = ("Meena", "Imran", "Kavita", "Suresh", "Farida", "Ravi", "Anjali", "Harpreet", "Joseph", "Lata",
+                  "Naveen", "Shabnam")
+OPERATOR_SURNAMES = ("Sharma", "Qureshi", "Rawat", "Yadav", "Ansari", "Kumar", "Gupta", "Kaur", "Thomas", "Devi",
+                     "Chauhan", "Khan", "Verma", "Bhatia", "Negi", "Siddiqui")
+
+
+def operator_name(i: int) -> str:
+    rnd, first = divmod(i, len(OPERATOR_FIRST))
+    name = f"{OPERATOR_FIRST[first]} {OPERATOR_SURNAMES[(first + rnd) % len(OPERATOR_SURNAMES)]}"
+    extra = rnd // len(OPERATOR_SURNAMES)
+    return f"{name} {extra + 1}" if extra else name
+
+
+def _demo_operators(tx) -> list:
+    """Demo operator accounts (made by setup), nearest shelter to the pickup first."""
+    rows = tx.all("""SELECT u.id, u.name, u.phone, s.id AS shelter_id, s.name AS shelter_name, s.lat, s.lng
+                     FROM users u JOIN shelters s ON s.id = u.shelter_id
+                     WHERE u.role = 'operator' AND u.status = 'active' AND u.phone LIKE '900000%'""")
+    out = []
+    for r in rows:
+        d = util.haversine_m(PICKUP["lat"], PICKUP["lng"], r["lat"], r["lng"]) if r["lat"] is not None else float("inf")
+        out.append({**dict(r), "distanceM": d})
+    out.sort(key=lambda r: (r["distanceM"], r["phone"]))
+    return out
 
 
 def reset(app) -> None:
@@ -98,7 +125,8 @@ def reset(app) -> None:
         tx.q("""UPDATE users SET live_lat = NULL, live_lng = NULL, live_accuracy = NULL, live_at = NULL,
                 base_lat = ?, base_lng = ?, transport_opt_in = 1 WHERE phone = ?""",
              (VOLUNTEER_BASE["lat"], VOLUNTEER_BASE["lng"], VOLUNTEER["phone"]))
-        tx.q("UPDATE users SET transport_opt_in = 0 WHERE phone = ?", (HELPER["phone"],))
+        tx.q("""UPDATE users SET transport_opt_in = 0, live_lat = NULL, live_lng = NULL, live_accuracy = NULL, live_at = NULL,
+                base_lat = NULL, base_lng = NULL WHERE phone = ?""", (HELPER["phone"],))
     for pid in photo_ids:
         app.photos.delete_file(pid)
     app.demo_epoch = getattr(app, "demo_epoch", 0) + 1  # every demo frame sees this and starts again
@@ -142,13 +170,40 @@ def nearest_operator_shelter(tx) -> str | None:
 
 
 def state(app) -> dict:
+    """Small and polled every few seconds by the demo page and every frame."""
     with app.db.read() as tx:
         sid = current_shelter(tx)
         sh = tx.one("SELECT id, name FROM shelters WHERE id = ?", (sid,)) if sid else None
         night = tx.one("SELECT latest_night FROM source_status WHERE id = 'dusib'")
         ops = tx.one("SELECT COUNT(*) AS n FROM users WHERE role = 'operator' AND phone LIKE '900000%'")["n"]
-    return {"epoch": getattr(app, "demo_epoch", 0), "currentShelter": dict(sh) if sh else None, "pickup": PICKUP, "volunteerBase": VOLUNTEER_BASE,
-            "replayNight": night["latest_night"] if night else None, "operators": ops,
-            "accounts": {"helper": {"phone": HELPER["phone"], "password": HELPER["password"]},
-                         "volunteer": {"phone": VOLUNTEER["phone"], "password": VOLUNTEER["password"]},
-                         "operator": {"password": OPERATOR_PASSWORD}}}
+    return {"epoch": getattr(app, "demo_epoch", 0), "currentShelter": dict(sh) if sh else None, "pickup": PICKUP,
+            "volunteerBase": VOLUNTEER_BASE, "replayNight": night["latest_night"] if night else None, "operators": ops}
+
+
+def cast(app) -> dict:
+    """Who is in tonight's demo, for the intro page. Names and places only: no phones, no passwords."""
+    from . import views
+    with app.db.read() as tx:
+        night = tx.one("SELECT latest_night FROM source_status WHERE id = 'dusib'")
+        ops = _demo_operators(tx)
+        src, avs = views.availability_for(tx, app.s, [o["shelter_id"] for o in ops])
+        h, v = _user(tx, HELPER["phone"]), _user(tx, VOLUNTEER["phone"])
+    operators = []
+    for o in ops:
+        a = avs.get(o["shelter_id"]) or {}
+        free = a.get("reportedFree")
+        status = "unverified" if src.get("stale") else ("known" if free is not None else "not_reported")
+        operators.append({"name": o["name"], "shelterId": o["shelter_id"], "shelterName": o["shelter_name"],
+                          "distanceM": round(o["distanceM"]) if o["distanceM"] != float("inf") else None,
+                          "reportedFree": free if status == "known" else None, "freeStatus": status})
+    return {
+        "replayNight": night["latest_night"] if night else None,
+        "transportRadiusKm": app.s.transport_radius_km,
+        "helper": {"name": h["name"] if h else HELPER["name"], "place": PICKUP["name"],
+                   "lat": PICKUP["lat"], "lng": PICKUP["lng"]},
+        "volunteer": {"name": v["name"] if v else VOLUNTEER["name"], "vehicle": (v["vehicle"] if v else None) or VOLUNTEER["vehicle"],
+                      "place": VOLUNTEER_BASE["name"], "lat": VOLUNTEER_BASE["lat"], "lng": VOLUNTEER_BASE["lng"],
+                      "distanceFromPickupM": round(util.haversine_m(PICKUP["lat"], PICKUP["lng"],
+                                                                    VOLUNTEER_BASE["lat"], VOLUNTEER_BASE["lng"]))},
+        "operators": operators,
+    }

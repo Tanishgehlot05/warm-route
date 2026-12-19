@@ -118,7 +118,16 @@ def config(app, ctx):
                  "transportRadiusKm": app.s.transport_radius_km, "operatorTimeoutS": app.s.operator_timeout_s,
                  "photoMaxBytes": app.s.photo_max_bytes, "sourceUrl": app.s.dusib_url,
                  "tiles": {"url": app.s.tile_url, "attribution": app.s.tile_attribution},
+                 "demoMode": app.s.demo_mode, "demoUrl": _demo_url(app),
                  "demo": demo.state(app) if app.s.demo_mode else None}
+
+
+def _demo_url(app) -> str | None:
+    """Where "Try the demo" links point: DEMO_URL if set, else this server's /demo in demo mode, else nowhere."""
+    url = app.s.demo_url
+    if url and (url.startswith("/") and not url.startswith("//") or url.startswith(("https://", "http://"))):
+        return url
+    return "/demo" if app.s.demo_mode else None
 
 
 # ---------------------------------------------------------------- demo mode only
@@ -140,6 +149,12 @@ def demo_reset(app, ctx):
     from .notify import broadcast
     broadcast({"type": "demo_reset"})
     return 200, {"ok": True}
+
+
+@route("GET", "/api/demo/cast", None)
+def demo_cast(app, ctx):
+    _demo_only(app)
+    return 200, demo.cast(app)
 
 
 @route("GET", "/api/demo/state", None)

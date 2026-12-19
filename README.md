@@ -65,6 +65,7 @@ Copy `.env.example` to `.env`. The important settings:
 | `OPERATOR_TIMEOUT_SECONDS` | 300 | If an operator doesn't answer in time, the next shelter is asked. |
 | `TRANSPORT_RADIUS_KM` | 3 | Radius for "driver needed" alerts (volunteers can widen it per request). |
 | `TILE_URL` | OpenStreetMap | Map tiles for the browser. Use your own tile service in production. |
+| `DEMO_URL` | none | Where "Try the demo" links point, for example a separate demo server's `https://…/demo`. Without it the link shows only on a server in demo mode and goes to its own `/demo`. |
 
 **Google key setup:** in Google Cloud, enable the *Routes API*, create an API key, restrict it to the Routes API, and add an application restriction for your server's IP address. The key is read only by the server and never reaches browsers. The app uses `computeRouteMatrix` (ranking up to 10 candidate shelters per search) and `computeRoutes` (one route line per destination). Matrix results are cached for 5 minutes.
 
@@ -94,19 +95,27 @@ For judges, testers outside Delhi and screen recordings, one computer can play e
 DEMO_MODE=true python run.py
 ```
 
-(On Windows: `set DEMO_MODE=true` then `python run.py`, or put `DEMO_MODE=true` in `.env`.) Then open http://localhost:8080/demo. It shows the Helper, the Volunteer and the Shelter operator side by side, each signed in on its own:
+(On Windows: `set DEMO_MODE=true` then `python run.py`, or put `DEMO_MODE=true` in `.env`.) Then open http://localhost:8080/.
+
+In demo mode `/` is a gateway with two buttons: **Enter WarmRoute** opens the normal landing page (now at `/home`; `/index.html` and deep links such as `/app#/login/helper` work as before) and **Try demo without login** opens `/demo`. With demo mode off, `/` is the landing page exactly as before and the gateway does not exist.
+
+`/demo` begins with an intro for viewers: who is in the story (Asha the helper at the pickup, Rahul the volunteer and his distance from it, and how many shelter operators there are), a table of the operators nearest the pickup with each shelter's DUSIB bed count, what is real and what is simulated, and the five steps. Nothing signs in until **Start the demo** (Enter works). Start loads the three phones side by side and switches sound on:
 
 1. The helper reports a man at Kashmere Gate ISBT and picks "I can't transport them".
 2. The nearest shelter's operator and the volunteer (about 1 km away) are alerted at the same moment.
-3. The operator declines; WarmRoute asks the next nearest shelter, and the operator frame becomes that shelter's operator.
+3. The operator declines; WarmRoute asks the next shelter, and the operator phone becomes that shelter's operator.
 4. The operator accepts; the volunteer claims the ride, starts the trip and presses **Simulate the drive**.
-5. The volunteer arrives and the operator confirms the handover. **Reset demo** clears every rescue.
+5. The volunteer arrives and the operator confirms the handover.
+
+**Reset demo** clears every rescue, notification and photo, unloads the three phones and returns to the intro, so the next run starts from the same place. A reset from another tab, or reloading the page, also returns to the intro.
+
+**Sound:** each kind of update has its own short tone (a new request for an operator, a ride offer for a volunteer, an accepted shelter or found driver, a reroute after a decline, an arrival or handover). The header has a sound on/off switch and **Test sound**. If a browser still blocks audio in a phone, that phone shows "Tap to enable sound". Outside the demo the app plays the same tones after the person's first tap or key press.
 
 What is real and what is simulated:
 
 - **Real:** the shelters, their map locations and DUSIB's own occupancy count. Demo mode replays a saved copy of the official report (`warmroute/demo_data/dusib_snapshot.html`, read from delhishelterboard.in; it holds no staff names or phone numbers) instead of reading it live, and every screen names the night it is from.
-- **Simulated:** the people, their phones' GPS and the drive (a straight line, so the drive works without a Google key). Every demo frame carries a yellow "Demo" ribbon.
-- Demo accounts: helper 9000000101 / `demo-helper`, volunteer 9000000102 / `demo-volunteer`, and an operator for every shelter within 4 km of the pickup (password `demo-operator`). An operator that does not answer is skipped after 90 seconds.
+- **Simulated:** the people, their phones' GPS and the drive (a straight line, so the drive works without a Google key). Every demo phone carries a yellow "Demo" ribbon.
+- Demo accounts: helper 9000000101 / `demo-helper`, volunteer 9000000102 / `demo-volunteer`, and an operator with a made-up name for every shelter within 4 km of the pickup (password `demo-operator`). The demo pages never show these numbers or passwords. An operator that does not answer is skipped after 90 seconds.
 
 Never switch demo mode on for a real deployment: it lets anyone sign in as the demo accounts, and `/demo` and `/api/demo/*` exist only while it is on.
 

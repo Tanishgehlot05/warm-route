@@ -573,3 +573,10 @@ body[data-role="driver"] .nav-sum {color:#d7f2e8;}
 /* Clear history */
 .clear-row {display:flex;flex-wrap:wrap;gap:.6rem;margin-top:.6rem;}
 .drawer-head .btn {white-space:nowrap;min-height:38px;padding:.3em .75em;font-size:.92rem;}
+
+/* Shown only when a sound should play but the browser still blocks audio in this frame. */
+.sound-hint { position: fixed; left: .75rem; bottom: .75rem; z-index: 60; font: inherit; font-size: var(--step--1); font-weight: 600;
+  padding: .45rem .8rem; border-radius: 999px; border: 1px solid var(--wr-warn-edge); background: var(--wr-warn-bg); color: var(--wr-warn-text);
+  cursor: pointer; box-shadow: 0 2px 8px rgba(20, 24, 40, .18); }
+.sound-hint:focus-visible { outline: 3px solid var(--wr-focus); outline-offset: 2px; }
+.sound-hint[hidden] { display: none; }

@@ -11,43 +11,112 @@
   <link rel="stylesheet" href="/demo.css">
 </head>
 <body class="demo-page">
-  <header class="demo-top">
-    <a class="brand" href="/" aria-label="WarmRoute home">
-      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="9" r="5" fill="#f2a33a"/><path d="M16 15v13" stroke="#d6dee6" stroke-width="3" stroke-linecap="round"/><path d="M8 28h16" stroke="#d6dee6" stroke-width="3" stroke-linecap="round"/></svg>
-      <span>WarmRoute</span>
-    </a>
-    <div class="demo-title">
-      <h1>One rescue, three phones</h1>
-      <p id="demo-facts">Simulated people and locations. Shelters and bed counts are DUSIB’s real report.</p>
-    </div>
-    <div class="demo-actions">
-      <button type="button" class="demo-btn" id="demo-reset">Reset demo</button>
-      <a class="demo-btn ghost" href="/">Back to the site</a>
-    </div>
-  </header>
+  <section class="intro" id="intro" aria-labelledby="intro-title">
+    <div class="intro-inner">
+      <header class="intro-head">
+        <a class="brand" href="/home" aria-label="WarmRoute home">
+          <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="9" r="5" fill="#f2a33a"/><path d="M16 15v13" stroke="#d6dee6" stroke-width="3" stroke-linecap="round"/><path d="M8 28h16" stroke="#d6dee6" stroke-width="3" stroke-linecap="round"/></svg>
+          <span>WarmRoute</span>
+        </a>
+        <h1 id="intro-title">Tonight’s demo</h1>
+        <p class="intro-lead">One rescue, three phones. Here is who is in it.</p>
+        <ul class="truth" aria-label="What is real and what is simulated">
+          <li class="truth-real"><span><strong>Real:</strong> shelters, shelter locations, DUSIB bed counts for the night of <span id="cast-night">the saved report</span></span></li>
+          <li class="truth-sim"><span><strong>Simulated:</strong> the people, their phones’ GPS, and the drive</span></li>
+        </ul>
+      </header>
 
-  <ol class="demo-steps" aria-label="The story">
-    <li><strong>Helper</strong> reports a man at Kashmere Gate and picks “I can’t transport them”.</li>
-    <li><strong>Shelter operator</strong> and <strong>Volunteer</strong> are alerted at the same moment.</li>
-    <li>Operator declines: WarmRoute asks the next nearest shelter, and this frame becomes its operator.</li>
-    <li>Operator accepts. Volunteer claims the ride, starts the trip and presses “Simulate the drive”.</li>
-    <li>Volunteer arrives; the operator confirms the handover.</li>
-  </ol>
+      <p class="cast-error" id="cast-error" role="alert" hidden></p>
 
-  <main class="demo-grid">
-    <section class="demo-col helper" aria-labelledby="h-helper">
-      <div class="demo-col-head"><h2 id="h-helper">Helper</h2><span>Asha, on foot at the pickup</span><a href="/app?demo=helper#/" target="_blank" rel="noopener">Open in its own tab</a></div>
-      <iframe data-who="helper" title="Helper’s phone" src="/app?demo=helper#/"></iframe>
-    </section>
-    <section class="demo-col volunteer" aria-labelledby="h-volunteer">
-      <div class="demo-col-head"><h2 id="h-volunteer">Volunteer</h2><span>Rahul, e-rickshaw near Tis Hazari</span><a href="/app?demo=volunteer#/" target="_blank" rel="noopener">Open in its own tab</a></div>
-      <iframe data-who="volunteer" title="Volunteer’s phone" src="/app?demo=volunteer#/"></iframe>
-    </section>
-    <section class="demo-col operator" aria-labelledby="h-operator">
-      <div class="demo-col-head"><h2 id="h-operator">Shelter operator</h2><span id="op-shelter">the shelter being asked</span><a href="/app?demo=operator#/" target="_blank" rel="noopener">Open in its own tab</a></div>
-      <iframe data-who="operator" title="Shelter operator’s phone" src="/app?demo=operator#/"></iframe>
-    </section>
-  </main>
+      <div class="cast" id="cast" aria-busy="true">
+        <article class="person helper">
+          <h2>Helper</h2>
+          <p class="person-name" id="c-helper-name">Asha</p>
+          <p class="person-role">Reports the person and stays with them. Has no vehicle.</p>
+          <p class="person-place"><span class="pin" aria-hidden="true"></span><span id="c-helper-place">Kashmere Gate ISBT, outside gate 2</span></p>
+          <p class="person-note">With the person who needs shelter, at the same spot. This is the pickup point.</p>
+        </article>
+        <article class="person volunteer">
+          <h2>Volunteer</h2>
+          <p class="person-name"><span id="c-vol-name">Rahul</span>, <span id="c-vol-vehicle">E-rickshaw</span></p>
+          <p class="person-role">Drives people to a shelter when asked.</p>
+          <p class="person-place"><span class="pin" aria-hidden="true"></span><span><span id="c-vol-place">near Tis Hazari</span>, <span id="c-vol-dist">about 1 km</span> from the pickup</span></p>
+          <p class="person-note" id="c-vol-radius">Gets alerts for requests within a few km.</p>
+        </article>
+        <article class="person operator">
+          <h2>Shelter operators</h2>
+          <p class="person-name"><span id="c-op-count">…</span></p>
+          <p class="person-role">One per shelter. Accepts or declines a request, then confirms the handover.</p>
+          <p class="person-note">Every shelter within 4 km of the pickup has a demo operator. The operator phone follows the request from shelter to shelter.</p>
+        </article>
+      </div>
+
+      <section class="ops" aria-labelledby="ops-title">
+        <h2 id="ops-title">Shelter operators, nearest first</h2>
+        <p class="ops-note">Distances are in a straight line from the helper. WarmRoute chooses the order using road time and beds, not just distance.</p>
+        <div class="ops-scroll" id="ops-scroll">
+          <table class="ops-table">
+            <thead><tr><th scope="col">Operator</th><th scope="col">Shelter</th><th scope="col">Distance from helper</th><th scope="col">Beds reported free by DUSIB</th></tr></thead>
+            <tbody id="ops-body"><tr><td colspan="4">Loading the cast…</td></tr></tbody>
+          </table>
+        </div>
+        <button type="button" class="link-btn" id="ops-all" aria-controls="ops-scroll" aria-expanded="false" hidden>Show all operators</button>
+      </section>
+
+      <section class="story" aria-labelledby="story-title">
+        <h2 id="story-title">The story, in five steps</h2>
+        <ol class="demo-steps">
+          <li><strong>Helper</strong> reports a man at Kashmere Gate and picks “I can’t transport them”.</li>
+          <li>The nearest <strong>Shelter operator</strong> and the <strong>Volunteer</strong> are alerted at the same moment.</li>
+          <li>The operator declines. WarmRoute asks the next shelter, and the operator phone becomes that shelter’s.</li>
+          <li>The new operator accepts. The volunteer claims the ride, starts the trip and presses “Simulate the drive”.</li>
+          <li>The volunteer arrives and the operator confirms the handover.</li>
+        </ol>
+      </section>
+    </div>
+    <div class="intro-go">
+      <button type="button" class="start-btn" id="start" autofocus disabled>Start the demo</button>
+      <span class="intro-go-note" id="start-note">Loading the cast…</span>
+    </div>
+  </section>
+
+  <div class="stage" id="stage" hidden>
+    <header class="demo-top">
+      <a class="brand" href="/home" aria-label="WarmRoute home">
+        <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="9" r="5" fill="#f2a33a"/><path d="M16 15v13" stroke="#d6dee6" stroke-width="3" stroke-linecap="round"/><path d="M8 28h16" stroke="#d6dee6" stroke-width="3" stroke-linecap="round"/></svg>
+        <span>WarmRoute</span>
+      </a>
+      <div class="demo-title">
+        <h1 id="stage-title" tabindex="-1">One rescue, three phones</h1>
+        <p id="demo-facts">Simulated people and locations. Shelters and bed counts are DUSIB’s real report.</p>
+      </div>
+      <div class="demo-actions">
+        <button type="button" class="demo-btn ghost sound-btn" id="sound-toggle" aria-pressed="true">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path class="sound-on" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path class="sound-off" d="M16.5 9.5l5 5m0-5l-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          <span id="sound-label">Sound on</span>
+        </button>
+        <button type="button" class="demo-btn ghost" id="sound-test">Test sound</button>
+        <button type="button" class="demo-btn" id="demo-reset">Reset demo</button>
+      </div>
+      <p class="demo-error" id="demo-error" role="alert" hidden></p>
+    </header>
+
+    <main class="demo-grid">
+      <section class="demo-col helper" aria-labelledby="h-helper">
+        <div class="demo-col-head"><h2 id="h-helper">Helper</h2><span>Asha, on foot at the pickup</span><a href="/app?demo=helper#/" target="_blank" rel="noopener">Open in its own tab</a></div>
+        <iframe data-who="helper" title="Helper’s phone" data-src="/app?demo=helper#/" allow="autoplay"></iframe>
+      </section>
+      <section class="demo-col volunteer" aria-labelledby="h-volunteer">
+        <div class="demo-col-head"><h2 id="h-volunteer">Volunteer</h2><span>Rahul, e-rickshaw near Tis Hazari</span><a href="/app?demo=volunteer#/" target="_blank" rel="noopener">Open in its own tab</a></div>
+        <iframe data-who="volunteer" title="Volunteer’s phone" data-src="/app?demo=volunteer#/" allow="autoplay"></iframe>
+      </section>
+      <section class="demo-col operator" aria-labelledby="h-operator">
+        <div class="demo-col-head"><h2 id="h-operator">Shelter operator</h2><span id="op-shelter">the shelter being asked</span><a href="/app?demo=operator#/" target="_blank" rel="noopener">Open in its own tab</a></div>
+        <iframe data-who="operator" title="Shelter operator’s phone" data-src="/app?demo=operator#/" allow="autoplay"></iframe>
+      </section>
+    </main>
+  </div>
+  <script src="/sounds.js"></script>
   <script src="/demo.js"></script>
 </body>
 </html>
