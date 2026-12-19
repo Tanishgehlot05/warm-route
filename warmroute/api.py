@@ -158,7 +158,29 @@ def demo_reset(app, ctx):
 @route("GET", "/api/demo/cast", None)
 def demo_cast(app, ctx):
     _demo_only(app)
-    return 200, demo.cast(app)
+    out = demo.cast(app)
+    out["aws"] = {"enabled": awsx.enabled(), "features": _aws_features(app)}
+    return 200, out
+
+
+def _aws_features(app) -> list[str]:
+    """What this server really does on AWS, in plain words, for the demo intro."""
+    if not awsx.enabled():
+        return []
+    s, out = app.s, []
+    if "aws-location" in [p.name for p in getattr(app.router, "providers", [])]:
+        out.append("road routes and drive times (Amazon Location Service)")
+    if app.speech.available():
+        out.append("Hindi spoken alerts (Amazon Polly)")
+    if s.sns_demo_topic_arn or s.demo_sms_sink or s.sns_alert_topic_arn:
+        out.append("text and email alerts (Amazon SNS)")
+    if s.photo_store == "s3" and s.photo_bucket:
+        out.append("private photo storage (Amazon S3)")
+    if s.rekognition_enabled:
+        out.append("photo checks (Amazon Rekognition)")
+    if s.emf_metrics:
+        out.append("metrics (Amazon CloudWatch)")
+    return out
 
 
 @route("GET", "/api/demo/aws-activity", None)
@@ -168,7 +190,8 @@ def demo_aws_activity(app, ctx):
     st = awsx.status()
     rows = [{"time": e["time"], "service": e["service"], "operation": e["operation"], "ms": e["ms"], "ok": e["ok"],
              "error": e.get("error"), "note": e.get("note")} for e in awsx.activity(8)]
-    return 200, {"enabled": st["enabled"], "reason": st["reason"], "region": st.get("region"), "calls": rows}
+    return 200, {"enabled": st["enabled"], "reason": st["reason"], "region": st.get("region"),
+                 "fake": bool(st.get("fake")), "calls": rows}
 
 
 @route("GET", "/api/demo/state", None)

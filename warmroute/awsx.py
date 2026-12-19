@@ -97,7 +97,8 @@ def status() -> dict:
         return {"enabled": False, "reason": "AWS not configured on this machine"}
     if _factory is None and _import_boto3() is None:
         return {"enabled": False, "reason": "AWS is switched on but boto3 is not installed (pip install -r requirements.txt)"}
-    return {"enabled": True, "region": s.aws_region, "reason": None}
+    return {"enabled": True, "region": s.aws_region, "reason": None,
+            "fake": bool(_factory is not None and getattr(_factory, "fake", False))}
 
 
 def region_for(service: str) -> str:

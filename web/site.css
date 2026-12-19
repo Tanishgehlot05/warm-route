@@ -299,3 +299,12 @@
 
 /* The staff sign-in stays out of the public menus: a quiet footer link only. */
 .field-site .site-foot a.staff-link {color:var(--quiet);text-decoration-color:color-mix(in srgb, var(--quiet) 45%, transparent);}
+
+/* The opening fact: computed from the stored DUSIB report, never typed in. */
+.service-site .live-fact {margin:0 0 .85rem;max-width:40ch;font-size:1.12rem;line-height:1.45;color:var(--wr-ink);}
+.service-site .live-fact strong {font-weight:700;}
+.service-site .live-fact .fact-source {display:block;margin-top:.25rem;color:var(--wr-muted);font-size:.9rem;}
+.service-site .live-fact.stale {color:var(--wr-warn-text);}
+
+/* Tap targets of at least 44 px everywhere on the public page. */
+.service-site .signin-as a,.service-site .map-key button,.service-site .map-reset {min-height:44px;}

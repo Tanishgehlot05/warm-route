@@ -3,7 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>WarmRoute demo · two helpers and a shelter operator</title>
+  <title>WarmRoute demo: two helpers and a shelter operator</title>
+  <meta name="description" content="A recorded-demo view of WarmRoute: one rescue in Delhi played by two helpers and a shelter operator, with DUSIB's real occupancy report.">
   <meta name="theme-color" content="#17212f">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/fonts/anek-latin-wdth.woff2" as="font" type="font/woff2" crossorigin>
@@ -23,6 +24,7 @@
         <ul class="truth" aria-label="What is real and what is simulated">
           <li class="truth-real"><span><strong>Real:</strong> shelters, shelter locations, DUSIB bed counts for the night of <span id="cast-night">the saved report</span></span></li>
           <li class="truth-sim"><span><strong>Simulated:</strong> the people, their phones’ GPS, and the drive</span></li>
+          <li class="truth-real" id="truth-aws" hidden><span><strong>Real AWS calls:</strong> <span id="truth-aws-list">road routes</span>. Each call is listed above the phones as it happens.</span></li>
         </ul>
       </header>
 
@@ -88,7 +90,7 @@
       </a>
       <div class="demo-title">
         <h1 id="stage-title" tabindex="-1">One rescue, three phones</h1>
-        <p id="demo-facts">Simulated people and locations. Shelters and bed counts are DUSIB’s real report.</p>
+        <p id="demo-facts"></p>
       </div>
       <div class="demo-actions">
         <button type="button" class="demo-btn ghost sound-btn" id="sound-toggle" aria-pressed="true">
@@ -100,6 +102,11 @@
       </div>
       <p class="demo-error" id="demo-error" role="alert" hidden></p>
     </header>
+
+    <details class="aws-strip" id="aws-strip" open>
+      <summary><span class="aws-title">AWS activity</span><span class="aws-sum" id="aws-sum">Checking…</span></summary>
+      <ol class="aws-list" id="aws-list"></ol>
+    </details>
 
     <main class="demo-grid">
       <section class="demo-col helper" aria-labelledby="h-helper1">

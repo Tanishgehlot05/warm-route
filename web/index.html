@@ -42,6 +42,7 @@
     <section class="hero" aria-labelledby="hero-title">
       <div class="hero-copy">
         <h1 id="hero-title">Night shelter help in Delhi</h1>
+        <p class="live-fact" id="live-fact" aria-live="polite">Reading the last DUSIB occupancy report…</p>
         <p class="lede">Report where someone needs shelter. A shelter operator must confirm a bed before a ride can be arranged.</p>
         <div class="hero-actions">
           <a class="btn btn-primary btn-big" href="/app#/new">Report someone who needs shelter</a>
@@ -83,7 +84,7 @@
         </li>
         <li>
           <h3>Contact a shelter</h3>
-          <p>Shelters are ranked by driving time on real roads (Google Routes), skipping ones DUSIB reported full and ones that don’t take this group.</p>
+          <p>Shelters are ranked by driving time on real roads (<span class="routing-name">a road routing service</span>), skipping ones DUSIB reported full and ones that don’t take this group.</p>
         </li>
         <li>
           <h3>The operator confirms a bed</h3>
@@ -153,7 +154,7 @@
   </main>
 
   <footer class="site-foot">
-    <p>Shelter list and occupancy: Delhi Urban Shelter Improvement Board (DUSIB), delhishelterboard.in. Map data © OpenStreetMap contributors. Road routing: Google Maps Platform.</p>
+    <p>Shelter list and occupancy: Delhi Urban Shelter Improvement Board (DUSIB), delhishelterboard.in. Map data © OpenStreetMap contributors. <span id="routing-credit"></span></p>
     <p>WarmRoute is an independent open-source project and is not an official Government of Delhi service unless deployed by it.</p>
     <p><a href="https://github.com/Tanishgehlot05/warm-route" rel="noopener">Source code and deployment guide</a> · <a href="/privacy">Privacy notice</a> · <a class="staff-link" href="/app#/login/admin">DUSIB staff</a></p>
   </footer>

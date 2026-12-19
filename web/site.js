@@ -31,9 +31,33 @@
     facts.innerHTML = rows.map(([k, v]) => "<div><dt>" + esc(k) + "</dt><dd>" + esc(v) + "</dd></div>").join("");
   }
 
+  // The first thing on the page: what DUSIB reported for its last counted night, computed by the
+  // server from the stored report. Nothing here is typed in by hand.
+  function liveFact(sum) {
+    const el = document.getElementById("live-fact");
+    if (!el) return;
+    const n = sum.lastNight, src = sum.source;
+    const fmt = (x) => Number(x).toLocaleString("en-IN");
+    if (src.stale || !n) {
+      el.textContent = "Bed counts are hidden right now: " + (src.staleReason || "no recent DUSIB report") +
+        ". Shelters still confirm beds directly.";
+      el.classList.add("stale");
+      return;
+    }
+    const night = new Date(n.night + "T12:00:00+05:30").toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
+    el.innerHTML = "Last counted night (" + esc(night) + "): " + esc(fmt(n.shelters)) + " shelters reported <strong>" +
+      esc(fmt(n.beds)) + " beds</strong> and <strong>" + esc(fmt(n.people)) + " people</strong>. " +
+      esc(fmt(n.emptyBeds)) + " beds were empty" + (n.overCapacity ? " and " + esc(fmt(n.overCapacity)) + " shelters were over capacity" : "") +
+      '. <span class="fact-source">Source: DUSIB occupancy report' + (src.replay ? ", replayed in the demo" : "") + ".</span>";
+  }
+
   async function init() {
     let cfg = null;
     try { cfg = await getJSON("/api/config"); } catch (e) { /* map still works with defaults */ }
+    const routing = cfg && cfg.routing && cfg.routing.available ? cfg.routing.label : null;
+    document.querySelectorAll(".routing-name").forEach((el) => { if (routing) el.textContent = routing; });
+    const credit = document.getElementById("routing-credit");
+    if (credit) credit.textContent = routing ? "Routes: " + routing + "." : "Road routing is not set up on this server; distances are straight-line estimates.";
     // "Try the demo" points at DEMO_URL when it is set, else at /demo on a server in demo mode.
     const link = document.querySelector(".demo-link");
     if (link && cfg && cfg.demoUrl) { link.href = cfg.demoUrl; link.hidden = false; }
@@ -43,6 +67,7 @@
     try {
       const [sum, data] = await Promise.all([getJSON("/api/public/summary"), getJSON("/api/shelters")]);
       tonightLine(sum);
+      liveFact(sum);
       const entries = data.shelters.flatMap((s) => {
         if (!Number.isFinite(s.lat) || !Number.isFinite(s.lng)) return [];
         const a = s.availability || {};
