@@ -339,26 +339,24 @@ class ChainRouter:
         self.last_provider: str | None = None
         self._lock = threading.Lock()
 
-    def _note(self, failed: str, next_name: str | None):
-        from . import awsx
-        if failed == "aws-location":
-            awsx.annotate_last("geo-routes", f"fell back to {LABELS.get(next_name, next_name)}" if next_name
-                               else "fell back to straight line")
-
     def _run(self, what: str, *args):
-        reasons = []
-        for i, p in enumerate(self.providers):
+        from . import awsx
+        reasons, aws_failed = [], False
+        for p in self.providers:
             try:
                 out = getattr(p, what)(*args)
             except RoutingUnavailable as e:
                 reasons.append(str(e))
-                nxt = self.providers[i + 1].name if i + 1 < len(self.providers) else None
-                self._note(p.name, nxt)
+                aws_failed = aws_failed or p.name == "aws-location"
                 continue
+            if aws_failed:
+                awsx.annotate_last("geo-routes", f"fell back to {LABELS.get(p.name, p.name)}")
             with self._lock:
                 self.fallback_since = None
                 self.last_provider = p.name
             return p.name, out
+        if aws_failed:
+            awsx.annotate_last("geo-routes", "fell back to straight line")
         with self._lock:
             if self.fallback_since is None:
                 self.fallback_since = time.monotonic()
