@@ -106,6 +106,7 @@ class Settings:
     polly_engine: str = "neural"
     rekognition_enabled: bool = False
     emf_metrics: bool = False                 # print CloudWatch Embedded Metric Format lines to stdout
+    metrics_transport: str = "emf"            # "emf" (log lines) or "api" (PutMetricData once a minute)
     log_format: str = "text"                  # text | json (one JSON object per line, for CloudWatch Logs)
     ssm_prefix: str = ""                      # e.g. /warmroute/real/ : read once at start, below env vars
     demo_archive_night: str = ""              # demo: replay this night (YYYY-MM-DD) from the archive bucket; "latest"
@@ -170,6 +171,7 @@ class Settings:
         s.polly_engine = (os.environ.get("POLLY_ENGINE") or s.polly_engine).strip()
         s.rekognition_enabled = _bool("REKOGNITION_ENABLED", s.rekognition_enabled)
         s.emf_metrics = _bool("EMF_METRICS", s.emf_metrics)
+        s.metrics_transport = (os.environ.get("METRICS_TRANSPORT") or s.metrics_transport).strip().lower()
         s.log_format = (os.environ.get("LOG_FORMAT") or s.log_format).strip().lower()
         s.ssm_prefix = (os.environ.get("SSM_PREFIX") or "").strip()
         s.demo_archive_night = (os.environ.get("DEMO_ARCHIVE_NIGHT") or "").strip()

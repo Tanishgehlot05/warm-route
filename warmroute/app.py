@@ -104,6 +104,7 @@ class App:
             self.monitor.check(src, self.router)
         except Exception:
             log.exception("minute checks failed")
+        metrics.flush()
 
     def start_background(self) -> None:
         def refresher():

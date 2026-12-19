@@ -127,6 +127,10 @@ class FakeAws:
                             "Summary": {"Distance": dist, "Duration": int(dist / self.speed_mps)}}],
                 "LegGeometryFormat": "Simple", "PricingBucket": "Fake", "Notices": []}
 
+    # ---------------------------------------------------------- cloudwatch
+    def _cloudwatch__put_metric_data(self, Namespace, MetricData):
+        return {}
+
     # ---------------------------------------------------------- s3
     def _s3__put_object(self, Bucket, Key, Body, **kw):
         self.s3[(Bucket, Key)] = {"Body": bytes(Body), "kw": kw}

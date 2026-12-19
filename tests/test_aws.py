@@ -535,6 +535,40 @@ class Metrics(unittest.TestCase):
         self.assertEqual(b["_aws"]["CloudWatchMetrics"][0]["Dimensions"], [["Environment", "Service"]])
         self.assertEqual(b["Service"], "polly")
 
+    def test_api_transport_sums_and_sends_once_a_minute(self):
+        out, sent = io.StringIO(), []
+        metrics.configure(Settings(emf_metrics=True, metrics_transport="api"), out)
+        try:
+            metrics.emit("SecondsToShelterAccept", 30)
+            metrics.emit("SecondsToShelterAccept", 90)
+            metrics.emit("AwsCallErrors", 1, service="sns")
+            self.assertEqual(out.getvalue(), "")          # no EMF lines in api mode
+            self.assertEqual(metrics.flush(sent.extend), 2)
+            self.assertEqual(metrics.flush(sent.extend), 0)  # nothing new since the last flush
+        finally:
+            metrics.configure(Settings())
+        by = {d["MetricName"]: d for d in sent}
+        self.assertEqual(by["SecondsToShelterAccept"]["StatisticValues"],
+                         {"SampleCount": 2, "Sum": 120.0, "Minimum": 30.0, "Maximum": 90.0})
+        self.assertEqual(by["SecondsToShelterAccept"]["Unit"], "Seconds")
+        self.assertIn({"Name": "Service", "Value": "sns"}, by["AwsCallErrors"]["Dimensions"])
+
+    def test_api_transport_through_fake_cloudwatch(self):
+        fake = FakeAws()
+        awsx.SYNC = True
+        w = World(aws=fake, emf_metrics=True, metrics_transport="api")
+        try:
+            metrics.emit("Escalations")
+            w.app.minutely()
+            calls = [c for c in fake.calls if c[0] == "cloudwatch"]
+            self.assertTrue(calls, fake.calls)
+            self.assertEqual(calls[0][2]["Namespace"], "WarmRoute")
+        finally:
+            w.close()
+            awsx.SYNC = False
+            awsx.configure(None)
+            metrics.configure(Settings())
+
     def test_off_by_default(self):
         out = io.StringIO()
         metrics.configure(Settings(), out)
