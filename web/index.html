@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>WarmRoute · Delhi winter night-shelter rescue</title>
-  <meta name="description" content="Find Delhi night shelters, report someone who needs a bed, or contact the shelter helpline.">
+  <title>WarmRoute: Delhi winter night-shelter rescue</title>
+  <meta name="description" content="Report someone sleeping out in the Delhi winter. WarmRoute asks the nearest night shelter with free beds and arranges a ride once a bed is confirmed.">
   <meta name="theme-color" content="#f7f3eb">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="manifest" href="/manifest.webmanifest">
@@ -36,11 +36,12 @@
   <main id="main">
     <aside class="urgent-strip" aria-label="Emergency help">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M12 8v5m0 3v.5M10.45 4.7 2.8 18a1.6 1.6 0 0 0 1.4 2.4h15.6a1.6 1.6 0 0 0 1.4-2.4L13.4 4.7a1.7 1.7 0 0 0-2.95 0Z"/></svg>
-      <p><strong>Immediate danger?</strong> If someone is unconscious, injured or unsafe, <a href="tel:112">call 112</a>.</p>
+      <p><strong>In danger now:</strong> if someone is unconscious, injured or unsafe, <a href="tel:112">call 112</a>.</p>
     </aside>
 
     <section class="hero" aria-labelledby="hero-title">
       <div class="hero-copy">
+        <p class="live-fact" id="live-fact" aria-live="polite">Reading the last DUSIB occupancy report…</p>
         <h1 id="hero-title">Night shelter help in Delhi</h1>
         <p class="lede">Report where someone needs shelter. A shelter operator must confirm a bed before a ride can be arranged.</p>
         <div class="hero-actions">
@@ -74,16 +75,16 @@
 
     <section id="how" class="band support-guide" aria-labelledby="how-title">
       <details class="service-detail">
-        <summary id="how-title">What happens after I report someone?</summary>
+        <summary id="how-title">What happens after a report</summary>
         <div class="service-detail-body">
       <ol class="route-steps">
         <li>
           <h3>Mark the pickup point</h3>
-          <p>Your phone’s GPS drops a pin. Drag it if it’s off, or type a landmark when GPS is off. A photo is optional and needs their consent.</p>
+          <p>Your phone’s GPS drops a pin. Drag it to the exact spot, or type a landmark when GPS is off. A photo is optional and needs their consent.</p>
         </li>
         <li>
           <h3>Contact a shelter</h3>
-          <p>Shelters are ranked by driving time on real roads (Google Routes), skipping ones DUSIB reported full and ones that don’t take this group.</p>
+          <p>Shelters are ranked by driving time on real roads (<span class="routing-name">a road routing service</span>), skipping ones DUSIB reported full and ones that don’t take this group.</p>
         </li>
         <li>
           <h3>The operator confirms a bed</h3>
@@ -104,7 +105,7 @@
 
     <section class="band roles" aria-labelledby="roles-title">
       <details class="service-detail">
-        <summary id="roles-title">Who handles a shelter request?</summary>
+        <summary id="roles-title">Who does what</summary>
         <div class="service-detail-body">
       <div class="role-cols two">
         <div>
@@ -124,11 +125,11 @@
 
     <section id="data" class="band data" aria-labelledby="data-title">
       <details class="service-detail">
-        <summary id="data-title">How are bed counts reported?</summary>
+        <summary id="data-title">Where the bed counts come from</summary>
         <div class="service-detail-body">
       <div class="data-cols">
         <p>Bed numbers come from the <a href="https://www.delhishelterboard.in/occupancy-report/index-dt.php" rel="noopener">DUSIB night shelter occupancy report</a>, read every 30 minutes. It counts how many people slept in each shelter on the report date. Free beds are estimated as capacity minus that count, minus the people WarmRoute has already sent there tonight.</p>
-        <p>That estimate only decides which shelter to ask first. A bed counts as yours when the shelter’s operator accepts. If the report can’t be read or is more than six hours old, WarmRoute says so and shows no free-bed numbers at all.</p>
+        <p>That estimate decides which shelter to ask first. A bed counts as yours when the shelter’s operator accepts. If the report can’t be read or is more than six hours old, WarmRoute says so and shows no free-bed numbers at all.</p>
       </div>
       <dl class="source-facts" id="source-facts"></dl>
         </div>
@@ -137,7 +138,7 @@
 
     <section class="band privacy" aria-labelledby="privacy-title">
       <details class="service-detail">
-        <summary id="privacy-title">How is personal information protected?</summary>
+        <summary id="privacy-title">How personal information is protected</summary>
         <div class="service-detail-body">
       <ul class="plain-list">
         <li>Photos are optional, shrunk on your phone (which also strips hidden location data), and shown only to the shelter operator handling the request, the driver who accepted, and DUSIB administrators. Deleted 7 days after the rescue closes.</li>
@@ -153,9 +154,9 @@
   </main>
 
   <footer class="site-foot">
-    <p>Shelter list and occupancy: Delhi Urban Shelter Improvement Board (DUSIB), delhishelterboard.in. Map data © OpenStreetMap contributors. Road routing: Google Maps Platform.</p>
+    <p>Shelter list and occupancy: Delhi Urban Shelter Improvement Board (DUSIB), delhishelterboard.in. Map data © OpenStreetMap contributors. <span id="routing-credit"></span></p>
     <p>WarmRoute is an independent open-source project and is not an official Government of Delhi service unless deployed by it.</p>
-    <p><a href="https://github.com/Tanishgehlot05/warm-route" rel="noopener">Source code and deployment guide</a> · <a href="/privacy">Privacy notice</a> · <a class="staff-link" href="/app#/login/admin">DUSIB staff</a></p>
+    <p><a href="https://github.com/deepakscorelab/warmroute" rel="noopener">Source code and deployment guide</a> <a href="/privacy">Privacy notice</a> <a class="staff-link" href="/app#/login/admin">DUSIB staff</a></p>
   </footer>
 
   <script src="/vendor/leaflet/leaflet.js"></script>

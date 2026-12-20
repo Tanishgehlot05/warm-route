@@ -1,0 +1,10 @@
+[Unit]
+Description=Back up the WarmRoute SQLite databases to S3
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/warmroute/backup.env
+ExecStart=/opt/warmroute/scripts/backup.sh /data/real real
+ExecStart=/opt/warmroute/scripts/backup.sh /data/demo demo

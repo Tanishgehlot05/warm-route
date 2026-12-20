@@ -141,11 +141,16 @@ class Client:
 class World:
     """A fresh deployment: bootstrap admin, DUSIB data loaded, operators for the test shelters."""
 
-    def __init__(self, rows=None, operators=("032", "014", "013", "028", "030"), timeout_s=300):
+    def __init__(self, rows=None, operators=("032", "014", "013", "028", "030"), timeout_s=300, aws=None,
+                 fake_router=True, **settings):
+        """aws: a tests.fakeaws.FakeAws to switch the AWS features on against fakes.
+        fake_router=False uses the production router chain (Amazon Location first when aws is given)."""
         self.dir = tempfile.TemporaryDirectory()
         s = Settings(data_dir=self.dir.name, pbkdf2_iterations=1000, dusib_enabled=False, background_jobs=False, directions_osm_url="off",
-                     operator_timeout_s=timeout_s)
-        self.router = FakeRouter()
+                     operator_timeout_s=timeout_s, aws_enabled=aws is not None, **settings)
+        self.settings = s
+        self.aws = aws
+        self.router = FakeRouter() if fake_router else None
         self.rows = dict(rows or DEFAULT_ROWS)
         self.dusib_down = False
 
@@ -153,7 +158,9 @@ class World:
             if self.dusib_down:
                 raise OSError("test: DUSIB unreachable")
             return report_html(self.rows)
-        self.app = App(s, router=self.router, fetch=fetch)
+        self.app = App(s, router=self.router, fetch=fetch, aws_factory=aws)
+        if self.router is None:
+            self.router = self.app.router
         self.refresh()
         token = self.app.bootstrap_token()
         self.admin = Client(self.app)

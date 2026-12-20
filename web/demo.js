@@ -78,6 +78,9 @@
     try {
       cast = await getJSON("/api/demo/cast");
       drawCast();
+      const aws = cast.aws || {};
+      $("#truth-aws").hidden = !(aws.enabled && aws.features && aws.features.length);
+      if (aws.features) $("#truth-aws-list").textContent = aws.features.join(", ");
       start.disabled = false;
       $("#start-note").textContent = "Press Enter or tap to begin. Sound turns on.";
     } catch (e) {
@@ -93,6 +96,7 @@
     started = false;
     remember();
     clearInterval(poll); poll = null;
+    clearInterval(awsPoll); awsPoll = null;
     unloadFrames();
     showAll = false;
     $("#stage").hidden = true;
@@ -153,14 +157,16 @@
     loadFrames();
     try { const st = await getJSON("/api/demo/state"); epoch = st.epoch; drawFacts(st); } catch (e) { epoch = null; }
     poll = setInterval(refresh, 3000);
+    loadAws();
+    awsPoll = setInterval(loadAws, 2000);
     const done = () => { intro.hidden = true; intro.classList.remove("leaving"); $("#stage-title").focus(); };
     if (reduced.matches) done();
     else { intro.classList.add("leaving"); setTimeout(done, 280); }
   }
 
   function drawFacts(st) {
-    $("#demo-facts").textContent = "Simulated people and locations. Shelters and bed counts are DUSIB’s real report for the night of " +
-      fmtNight(st.replayNight) + ". " + st.operators + " nearby shelters have a demo operator.";
+    $("#demo-facts").textContent = "DUSIB count for the night of " + fmtNight(st.replayNight) +
+      (st.replaySource === "archive" ? " (from the S3 archive)" : "") + ". " + st.operators + " shelters have a demo operator.";
     if (st.currentShelter) $("#op-shelter").textContent = "NS " + st.currentShelter.id + ", " + st.currentShelter.name;
   }
 
@@ -190,6 +196,39 @@
     } finally {
       btn.disabled = false; btn.textContent = "Reset demo";
     }
+  }
+
+  // ---------------------------------------------------------------- AWS activity strip
+  // One line per AWS call the server made, newest first: which service, what it did, how long it
+  // took. The server sends no ids, phone numbers or message bodies, so none can show here.
+  const SERVICE = { "geo-routes": "Amazon Location", polly: "Amazon Polly", sns: "Amazon SNS", s3: "Amazon S3",
+    rekognition: "Amazon Rekognition", ssm: "Parameter Store", cloudwatch: "Amazon CloudWatch" };
+  let awsPoll = null;
+  function awsTime(t) {
+    return new Date(t * 1000).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false, timeZone: "Asia/Kolkata" });
+  }
+  function drawAws(out) {
+    const list = $("#aws-list"), sum = $("#aws-sum");
+    if (!out.enabled) {
+      sum.textContent = (out.reason || "AWS not configured on this machine") + ". Everything else works the same.";
+      list.innerHTML = "";
+      return;
+    }
+    const calls = out.calls || [];
+    sum.textContent = (out.fake ? "Local test with fake AWS clients: nothing here reached AWS. " : "") +
+      (calls.length ? calls.length + (calls.length === 1 ? " recent call" : " recent calls") + ", region " + out.region
+        : "No AWS calls yet. Start the story and they appear here.");
+    const okTag = out.fake ? '<span class="aws-tag skip">fake</span>' : '<span class="aws-tag real">real</span>';
+    list.innerHTML = calls.map((c) => {
+      const outcome = c.ok ? okTag :
+        (c.error === "Skipped" ? '<span class="aws-tag skip">skipped</span>' : '<span class="aws-tag fail">failed ' + esc(c.error || "") + "</span>");
+      return '<li class="' + (c.ok ? "ok" : "bad") + '"><time>' + esc(awsTime(c.time)) + '</time><span class="aws-svc">' + esc(SERVICE[c.service] || c.service) +
+        '</span><span class="aws-op">' + esc(c.operation) + '</span><span class="aws-ms">' + esc(c.ms) + " ms</span>" + outcome +
+        (c.note ? '<span class="aws-note">' + esc(c.note) + "</span>" : "") + "</li>";
+    }).join("");
+  }
+  async function loadAws() {
+    try { drawAws(await getJSON("/api/demo/aws-activity")); } catch (e) { /* try again on the next tick */ }
   }
 
   // ---------------------------------------------------------------- sound controls

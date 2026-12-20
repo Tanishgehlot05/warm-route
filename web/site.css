@@ -58,8 +58,8 @@
 /* The five steps drawn as stops on a route */
 .route-steps { list-style: none; margin: 2rem 0 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 1.5rem; counter-reset: stop; position: relative; }
 .route-steps::before {
-  content: ""; position: absolute; left: 14px; right: 14px; top: 14px; height: 3px;
-  background: repeating-linear-gradient(90deg, var(--sodium) 0 14px, transparent 14px 22px);
+  content: ""; position: absolute; left: 14px; right: 14px; top: 14px; height: 0;
+  border-top: 3px dashed var(--sodium);
   opacity: 0.75;
 }
 .route-steps li { position: relative; padding-top: 3rem; counter-increment: stop; }
@@ -95,8 +95,8 @@
   .hero { grid-template-columns: 1fr; }
   .hero-map { min-height: 420px; }
   .route-steps { grid-template-columns: 1fr; gap: 0; }
-  .route-steps::before { left: 14px; right: auto; top: 14px; bottom: 14px; width: 3px; height: auto;
-    background: repeating-linear-gradient(180deg, var(--sodium) 0 14px, transparent 14px 22px); }
+  .route-steps::before { left: 14px; right: auto; top: 14px; bottom: 14px; width: 0; height: auto;
+    border-top: 0; border-left: 3px dashed var(--sodium); }
   .route-steps li { padding: 0 0 1.4rem 3.2rem; }
   .role-cols, .data-cols { grid-template-columns: 1fr; gap: 0.5rem; }
   .source-facts { grid-template-columns: repeat(2, minmax(0, auto)); }
@@ -261,7 +261,7 @@
 .service-site .hero-map .map-key {border-bottom-color:#6c779d;}
 .service-site .hero-map :is(.map-reset,.map-key button):not([aria-pressed="true"]) {border-color:#7883ab;color:#f3f4ff;}
 .service-site .hero-map :is(.map-reset,.map-key button):not([aria-pressed="true"]):not(:disabled):hover {background:#3a456e;}
-.service-site a.map-skip {color:#e1e5fc;}
+.service-site .hero-map a.map-skip,.service-site .hero-map a.map-skip:visited {color:#e1e5fc;}
 .service-site .hero-map .lamp.available {background:#80ddc0;}
 .service-site .route-steps::before {background:#8690be;}
 .service-site .route-steps li::before {border-color:#5262a5;color:#35438a;}
@@ -299,3 +299,14 @@
 
 /* The staff sign-in stays out of the public menus: a quiet footer link only. */
 .field-site .site-foot a.staff-link {color:var(--quiet);text-decoration-color:color-mix(in srgb, var(--quiet) 45%, transparent);}
+
+/* The opening fact: computed from the stored DUSIB report, never typed in. */
+.service-site .live-fact {margin:0 0 16px;max-width:36ch;font-size:1.12rem;line-height:1.45;color:var(--wr-ink);}
+.service-site .live-fact strong {font-weight:700;}
+.service-site .live-fact .fact-number {display:block;font-size:clamp(2.25rem,5vw,3.25rem);font-weight:670;font-stretch:94%;line-height:1;letter-spacing:-.02em;margin-bottom:8px;white-space:nowrap;}
+.service-site .hero .live-fact + h1 {font-size:clamp(1.25rem,2vw,1.5rem);font-stretch:100%;letter-spacing:0;line-height:1.25;margin:0 0 8px;color:var(--wr-muted);}
+.service-site .live-fact .fact-source {display:block;margin-top:.25rem;color:var(--wr-muted);font-size:.9rem;}
+.service-site .live-fact.stale {color:var(--wr-warn-text);}
+
+/* Tap targets of at least 44 px everywhere on the public page. */
+.service-site .signin-as a,.service-site .map-key button,.service-site .map-reset {min-height:44px;}

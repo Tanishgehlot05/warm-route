@@ -15,7 +15,7 @@ import sqlite3
 import threading
 from contextlib import contextmanager
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
@@ -34,6 +34,7 @@ CREATE TABLE IF NOT EXISTS users (
   assigned_by TEXT, assigned_at TEXT,
   transport_opt_in INTEGER NOT NULL DEFAULT 0,
   vehicle TEXT,
+  sms_opt_in INTEGER,            -- schema 2: 1 = also text me for urgent requests (best effort)
   base_lat REAL, base_lng REAL,
   live_lat REAL, live_lng REAL, live_accuracy REAL, live_at TEXT,
   created_at TEXT NOT NULL, updated_at TEXT NOT NULL
@@ -247,6 +248,24 @@ class Database:
             self.conn.executescript(SCHEMA)
             self.conn.execute("INSERT OR IGNORE INTO meta(key, value) VALUES ('schema_version', ?)",
                               (str(SCHEMA_VERSION),))
+            self.migrate()
+
+    def migrate(self) -> int:
+        """Bring an older database file up to SCHEMA_VERSION. Each step is guarded, so it is safe to repeat."""
+        row = self.conn.execute("SELECT value FROM meta WHERE key = 'schema_version'").fetchone()
+        current = int(row[0]) if row and str(row[0]).isdigit() else 1
+        cols = {r[1] for r in self.conn.execute("PRAGMA table_info(users)")}
+        self.conn.execute("BEGIN IMMEDIATE")
+        try:
+            if "sms_opt_in" not in cols:  # schema 2: per-person opt-in for best-effort texts
+                self.conn.execute("ALTER TABLE users ADD COLUMN sms_opt_in INTEGER")
+            if current < SCHEMA_VERSION:
+                self.conn.execute("UPDATE meta SET value = ? WHERE key = 'schema_version'", (str(SCHEMA_VERSION),))
+            self.conn.execute("COMMIT")
+        except BaseException:
+            self.conn.execute("ROLLBACK")
+            raise
+        return max(current, SCHEMA_VERSION)
 
     @contextmanager
     def tx(self):

@@ -10,7 +10,7 @@ import json
 import re
 from dataclasses import dataclass, field
 
-from . import __version__, accounts, auth, demo, util
+from . import __version__, accounts, auth, awsx, demo, speech, util
 from . import views as V
 from .errors import ApiError
 from .workflow import _req
@@ -113,8 +113,12 @@ def _session_cookie(app, token: str | None) -> str:
 # ---------------------------------------------------------------- public
 @route("GET", "/api/config", None)
 def config(app, ctx):
+    from .routing import LABELS
     return 200, {"version": __version__, "routing": {"provider": app.router.name, "available": app.router.available,
+                                                    "label": LABELS.get(app.router.name, app.router.name),
+                                                    "providers": [p.name for p in getattr(app.router, "providers", [])],
                                                     "reason": getattr(app.router, "reason", None)},
+                 "aws": {"enabled": awsx.enabled(), "spokenAlerts": app.speech.available(), "texts": app.texts.available()},
                  "transportRadiusKm": app.s.transport_radius_km, "operatorTimeoutS": app.s.operator_timeout_s,
                  "photoMaxBytes": app.s.photo_max_bytes, "sourceUrl": app.s.dusib_url,
                  "tiles": {"url": app.s.tile_url, "attribution": app.s.tile_attribution},
@@ -154,7 +158,40 @@ def demo_reset(app, ctx):
 @route("GET", "/api/demo/cast", None)
 def demo_cast(app, ctx):
     _demo_only(app)
-    return 200, demo.cast(app)
+    out = demo.cast(app)
+    out["aws"] = {"enabled": awsx.enabled(), "features": _aws_features(app)}
+    return 200, out
+
+
+def _aws_features(app) -> list[str]:
+    """What this server really does on AWS, in plain words, for the demo intro."""
+    if not awsx.enabled():
+        return []
+    s, out = app.s, []
+    if "aws-location" in [p.name for p in getattr(app.router, "providers", [])]:
+        out.append("road routes and drive times (Amazon Location Service)")
+    if app.speech.available():
+        out.append("Hindi spoken alerts (Amazon Polly)")
+    if s.sns_demo_topic_arn or s.demo_sms_sink or s.sns_alert_topic_arn:
+        out.append("text and email alerts (Amazon SNS)")
+    if s.photo_store == "s3" and s.photo_bucket:
+        out.append("private photo storage (Amazon S3)")
+    if s.rekognition_enabled:
+        out.append("photo checks (Amazon Rekognition)")
+    if s.emf_metrics:
+        out.append("metrics (Amazon CloudWatch)")
+    return out
+
+
+@route("GET", "/api/demo/aws-activity", None)
+def demo_aws_activity(app, ctx):
+    """The demo page's "AWS activity" strip: service, operation, time and outcome. No ids, numbers or bodies."""
+    _demo_only(app)
+    st = awsx.status()
+    rows = [{"time": e["time"], "service": e["service"], "operation": e["operation"], "ms": e["ms"], "ok": e["ok"],
+             "error": e.get("error"), "note": e.get("note")} for e in awsx.activity(8)]
+    return 200, {"enabled": st["enabled"], "reason": st["reason"], "region": st.get("region"),
+                 "fake": bool(st.get("fake")), "calls": rows}
 
 
 @route("GET", "/api/demo/state", None)
@@ -170,6 +207,19 @@ def health(app, ctx):
     return 200, {"ok": True, "version": __version__, "startedAt": app.started_at}
 
 
+@route("GET", "/api/status", None)
+def status(app, ctx):
+    """For the outside health check: no secrets, no personal data."""
+    from .availability import source_state
+    with app.db.read() as tx:
+        tx.one("SELECT 1")
+        src = source_state(tx, app.s)
+    age = util.age_s(src["lastSuccessAt"])
+    return 200, {"ok": True, "version": __version__, "routing": app.router.name,
+                 "dusibAgeMinutes": None if age is None else int(age // 60), "stale": bool(src["stale"]),
+                 "environment": "demo" if app.s.demo_mode else "real"}
+
+
 @route("GET", "/api/public/summary", None)
 def public_summary(app, ctx):
     with app.db.read() as tx:
@@ -178,6 +228,15 @@ def public_summary(app, ctx):
         ops = tx.one("SELECT COUNT(*) AS n FROM users WHERE role = 'operator' AND status = 'active'")["n"]
         done = tx.one("SELECT COUNT(*) AS n FROM requests WHERE phase = 'COMPLETED'")["n"]
         tonight = tx.one("SELECT COUNT(*) AS n FROM requests WHERE night = ?", (util.night_key(),))["n"]
+        night = src.get("latestNight")
+        counted = tx.one("""SELECT COUNT(*) AS shelters, SUM(capacity) AS beds, SUM(night_count) AS people,
+                                   SUM(MAX(0, capacity - night_count)) AS empty, SUM(night_count > capacity) AS over
+                            FROM shelter_reports WHERE night = ? AND night_count IS NOT NULL AND capacity IS NOT NULL""",
+                         (night,)) if night else None
+    last_night = None
+    if counted and counted["shelters"]:
+        last_night = {"night": night, "shelters": counted["shelters"], "beds": counted["beds"],
+                      "people": counted["people"], "emptyBeds": counted["empty"], "overCapacity": counted["over"]}
     vals = list(avs.values())
     reported = [a for a in vals if a["reportedFree"] is not None]
     return 200, {
@@ -187,6 +246,8 @@ def public_summary(app, ctx):
         "sheltersFull": sum(1 for a in vals if a["status"] == "full"),
         "sheltersUnknown": sum(1 for a in vals if a["status"] == "unknown"),
         "rescuesCompleted": done, "requestsTonight": tonight,
+        # What DUSIB reported for its newest counted night. Aggregates only; withheld while the data is stale.
+        "lastNight": None if src["stale"] else last_night,
     }
 
 
@@ -377,8 +438,9 @@ def clear_history(app, ctx):
 # ---------------------------------------------------------------- requests
 @route("POST", "/api/uploads", "volunteer")
 def upload(app, ctx):
+    stored = app.photos.store(ctx.body, ctx.headers.get("content-type"))   # S3 and Rekognition run outside the lock
     with app.db.tx() as tx:
-        return 201, app.photos.save(tx, ctx.user["id"], ctx.body, ctx.headers.get("content-type"))
+        return 201, app.photos.record(tx, ctx.user["id"], stored)
 
 
 @route("POST", "/api/requests", "volunteer")
@@ -463,6 +525,43 @@ def directions(app, ctx, rid):
     return 200, out
 
 
+@route("GET", "/api/requests/{rid}/alert-audio", "any")
+def alert_audio(app, ctx, rid):
+    """A short spoken alert (Amazon Polly) for an operator's pending request or a helper's open ride offer."""
+    lang = ctx.query.get("lang", ["hi"])[0]
+    if lang not in ("hi", "en"):
+        raise ApiError(400, "bad_lang", "lang must be hi or en.")
+    u = ctx.user
+    with app.db.read() as tx:
+        row = tx.one("SELECT * FROM requests WHERE id = ?", (rid,))
+        if row is None:
+            raise ApiError(404, "not_found", "No such request.")
+        r = _req(row)
+        if V.request_view(tx, app.s, u, row) is None:
+            raise ApiError(403, "forbidden", "You are not involved in this request.")
+        from .eligibility import Party
+        people = Party(**r["party"]).size
+        kind = dist = None
+        if u["role"] == "operator" and u["shelter_id"] and r["current_shelter_id"] == u["shelter_id"] \
+                and r["shelter_state"] == "PENDING" and r["phase"] in ("OPEN", "IN_TRANSIT"):
+            att = tx.one("SELECT distance_m FROM attempts WHERE id = ?", (r["current_attempt_id"],))
+            kind, dist = "operator_request", att["distance_m"] if att else None
+        elif u["role"] == "volunteer" and r["transport_state"] == "REQUIRED" and r["phase"] == "OPEN":
+            off = tx.one("SELECT distance_m FROM transport_offers WHERE request_id = ? AND user_id = ? AND outcome = 'open'",
+                         (rid, u["id"]))
+            if off:
+                kind, dist = "transport_offer", off["distance_m"]
+        if kind is None:
+            raise ApiError(403, "forbidden", "There is no alert for you to hear on this request.")
+        near = app.service.nearest_shelter_name(tx, r)
+    text = speech.template(kind, lang, people, dist, near)
+    try:
+        data = app.speech.audio(text, lang)
+    except awsx.AwsUnavailable as e:
+        raise ApiError(503, "audio_unavailable", f"Spoken alert unavailable ({e.code}).")
+    return Raw(200, data, "audio/mpeg", {"Cache-Control": "private, no-store"})
+
+
 @route("GET", "/api/requests/{rid}/photo", "any")
 def get_photo(app, ctx, rid):
     with app.db.read() as tx:
@@ -479,7 +578,11 @@ def get_photo(app, ctx, rid):
         ph = tx.one("SELECT * FROM photos WHERE id = ? AND deleted_at IS NULL", (r["photo_id"],))
     if ph is None:
         raise ApiError(410, "photo_gone", "The photo was deleted under the retention policy.")
-    return Raw(200, app.photos.read(ph["id"]), ph["content_type"],
+    try:
+        data = app.photos.read(ph["id"])
+    except FileNotFoundError:
+        raise ApiError(410, "photo_gone", "The photo was deleted under the retention policy.")
+    return Raw(200, data, ph["content_type"],
                {"Cache-Control": "private, no-store", "Content-Disposition": "inline"})
 
 
