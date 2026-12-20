@@ -1,0 +1,27 @@
+name: warmroute-recording-s3
+services:
+  emulator:
+    image: localstack/localstack:latest
+    environment:
+      SERVICES: s3
+      LOCALSTACK_AUTH_TOKEN: ${LOCALSTACK_AUTH_TOKEN:?LocalStack auth token required for emulated S3}
+    healthcheck:
+      test: ["CMD-SHELL", "awslocal s3api list-buckets >/dev/null"]
+      interval: 3s
+      timeout: 5s
+      retries: 30
+  photo:
+    build: ../..
+    command: ["python", "/recording/photo_app.py"]
+    environment:
+      PYTHONPATH: /app
+      AWS_EC2_METADATA_DISABLED: "true"
+    volumes:
+      - ./:/recording:ro
+    tmpfs:
+      - /data:uid=10001,gid=10001
+    ports:
+      - "127.0.0.1:18959:8080"
+    depends_on:
+      emulator:
+        condition: service_healthy

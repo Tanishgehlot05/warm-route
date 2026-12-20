@@ -18,7 +18,7 @@ Metadata:
 Parameters:
   RepoUrl:
     Type: String
-    Default: https://github.com/deepakscorelab/warmroute.git
+    Default: https://github.com/Tanishgehlot05/warm-route.git
     Description: Public Git URL the instance clones and builds.
   RepoBranch:
     Type: String

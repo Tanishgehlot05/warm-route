@@ -101,7 +101,7 @@ A distance and duration mean routing works here. If you get an error, keep going
 
 ## 4. Check the code the server will run
 
-The instance clones the repository and builds it. The template's default is `https://github.com/deepakscorelab/warmroute.git`, branch `main`.
+The instance clones the repository and builds it. The template's default is `https://github.com/Tanishgehlot05/warm-route.git`, branch `main`.
 
 - The repository must be **public**, or the clone fails. (A private repository needs a deploy key, which this template does not set up.)
 - The `aws-integration` work must be merged into the branch you deploy. If you deploy before it is merged, set **RepoBranch** to `aws-integration`.

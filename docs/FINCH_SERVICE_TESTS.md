@@ -1,7 +1,6 @@
 # WarmRoute: Finch and AWS service checks
 
-Use the `finch-service-tests` branch and synthetic data. The CloudFormation template
-and the existing app are unchanged. A Finch run proves local packaging and the
+Use synthetic data. The Finch run does not deploy the CloudFormation template. A Finch run proves local packaging and the
 demo flow, not an AWS deployment.
 
 ## Finch, no AWS account needed
@@ -11,15 +10,16 @@ run from this checkout. This uses a fresh anonymous data volume, never the real 
 It binds only to loopback and avoids the usual 8080/8081 ports.
 
 ```bash
+sudo systemctl start finch.service finch-buildkit.service
 sudo finch build -t warmroute:finch-service-tests .
 sudo finch run --rm --name warmroute-finch-demo \
-  -p 127.0.0.1:18948:8080 -e DEMO_MODE=true \
+  -p 127.0.0.1:18949:8080 -e DEMO_MODE=true \
   -e AWS_ENABLED=false -e DUSIB_ENABLED=false -e SMS_ENABLED=false \
   warmroute:finch-service-tests
 ```
 
-In a second terminal: `curl -fsS http://127.0.0.1:18948/api/health`.
-Open `http://127.0.0.1:18948/demo`, run the simulated decline, reroute, accept,
+In a second terminal: `curl -fsS http://127.0.0.1:18949/api/health`.
+Open `http://127.0.0.1:18949/demo`, run the simulated decline, reroute, accept,
 volunteer and handover steps, and show Finch alongside the browser in the recording.
 The existing local test suite runs with `python3 -m unittest discover -s tests -t .`;
 its AWS adapters are fake and don't prove cloud access.
@@ -35,6 +35,8 @@ write logs to CloudWatch, change billing, or send SMS.
 ```bash
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
+# Needed when the profile uses the AWS CLI aws login credential provider:
+.venv/bin/pip install "boto3[crt]==1.45.5"
 .venv/bin/python scripts/smoke_aws_services.py --live --profile warmroute-smoke \
   --account YOUR_12_DIGIT_TEST_ACCOUNT --region ap-south-1
 ```

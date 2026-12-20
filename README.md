@@ -137,6 +137,20 @@ Never switch demo mode on for a real deployment: it lets anyone sign in as the d
 
 ## AWS
 
+### Verified local demo
+
+| Tool | What was verified |
+| --- | --- |
+| Finch | WarmRoute ran in a local container and a simulated rescue reached confirmed handover. |
+| AWS SAM CLI | The existing Lambda health-check code reported a healthy local WarmRoute target and flagged an intentional HTTP 404. The target was a separate local Python process. |
+| LocalStack | WarmRoute uploaded and read back a synthetic rescue photo using emulated S3; an anonymous read was denied and the stored bytes matched. |
+
+[Run and record the local checks](demo/local-aws/README.md) · [Finch setup and optional live checks](docs/FINCH_SERVICE_TESTS.md)
+
+### Cloud integration
+
+The AWS integrations and CloudFormation template are included. CloudFront account verification blocked the full cloud deployment; the results above do not verify live AWS calls from WarmRoute.
+
 Every AWS feature is optional and does a real job. Each call has a 3-second connect timeout, a 5-second read timeout and at most one retry. If anything is missing or a call fails, the rescue carries on the way it does without AWS, and the screen says so.
 
 | Service | What it does | Main site | Demo | If it fails |

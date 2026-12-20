@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+set -eu
+cd "$(dirname "$0")"
+gateway=$(docker network inspect bridge --format '{{(index .IPAM.Config 0).Gateway}}')
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+base=http://$gateway:18958
+printf '{"HealthCheck":{"TARGETS":"{\\"healthy\\":\\"%s\\",\\"failure\\":\\"%s/api/deliberately-missing\\"}"}}' "$base" "$base" > "$tmp/env.json"
+echo 'AWS SAM CLI: local Lambda test'
+env -i HOME="$tmp" PATH="$PATH" AWS_ACCESS_KEY_ID=test AWS_SECRET_ACCESS_KEY=test AWS_DEFAULT_REGION=us-east-1 AWS_EC2_METADATA_DISABLED=true SAM_CLI_TELEMETRY=0 \
+  sam local invoke HealthCheck -t sam.yaml --env-vars "$tmp/env.json" --no-event > "$tmp/result"
+cat "$tmp/result"
+echo
+python3 - "$tmp/result" <<'PY'
+import json, sys
+r = json.load(open(sys.argv[1]))["results"]
+if not (r["healthy"]["up"] and r["healthy"]["why"] == "HTTP 200"
+        and not r["failure"]["up"] and r["failure"]["why"] == "HTTP 404"):
+    sys.exit("FAIL: expected reachable app and intentional HTTP 404")
+print("PASS: reachable WarmRoute and deliberate HTTP 404")
+PY
